@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  const EPS = 1e-9;
+  const EPS = 1e-10;
   const normalize = r => ({ ...r, shape: r.shape === undefined ? 'rectangle' : r.shape,
     roof: r.roof === undefined ? 'flat' : r.roof, notchX: r.notchX === undefined ? r.x / 2 : r.notchX,
     notchY: r.notchY === undefined ? r.y / 2 : r.notchY, eaveZ: r.eaveZ === undefined ? Math.min(2, r.z) : r.eaveZ });
@@ -39,6 +39,9 @@
     return minimum;
   }
   function containsBox(room, box) {
+    const bounds = RoomGeometry.bounds(box, room);
+    if (box.x < bounds.minX - EPS || box.x > bounds.maxX + EPS || box.y < bounds.minY - EPS || box.y > bounds.maxY + EPS
+      || box.z < -EPS || box.z > room.z - box.h + EPS) return false;
     const points = footprint(box);
     if (!points.every(([x, y]) => inside(room, x, y, box.z) && inside(room, x, y, box.z + box.h))) return false;
     if (room.shape === 'l') {
@@ -77,5 +80,5 @@
     if (right > cutX && y < cutY) result.push([Math.max(left, cutX), y, right, Math.min(Y, cutY)]);
     return result;
   }
-  root.RoomShape = { normalize, validate, irregular, polygon, ceiling, inside, footprint, overlap, containsBox, maxBase, roofEdges, rectangles };
+  root.RoomShape = { tolerance: EPS, normalize, validate, irregular, polygon, ceiling, inside, footprint, overlap, containsBox, maxBase, roofEdges, rectangles };
 })(globalThis);

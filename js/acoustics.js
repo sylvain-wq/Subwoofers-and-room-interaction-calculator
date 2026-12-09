@@ -10,7 +10,7 @@
       if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw new Error(name + ' : valeur hors limites (' + min + ' à ' + max + ').');
     }
     function length(value, min, max, name, id) {
-      if (typeof value !== 'number' || !Number.isFinite(value) || value < min - 1e-10 || value > max + 1e-10) {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < min - RoomShape.tolerance || value > max + RoomShape.tolerance) {
         const format = formatLength || (v => v + ' m');
         throw new Error(name + ' : valeur hors limites (' + format(min, id) + ' à ' + format(max, id) + ').');
       }

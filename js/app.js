@@ -81,7 +81,7 @@
   function showError(message) {
     [$('error'), ...document.querySelectorAll('.config-error')].forEach(element => { element.textContent = message; element.hidden = !message; });
   }
-  function openSettings(kind, creating = false) {
+  function openSettings(kind, creating = false, preserveForm = false) {
     editSnapshot = { state: clone(state), selected, emitterSelected, sceneSelected };
     sceneSelected = true;
     if (creating) {
@@ -90,7 +90,7 @@
       if (!RoomShape.containsBox(state.room, b)) { b.x = 0; b.y = 0; }
       state.boxes.push(b); selected = state.boxes.length - 1; emitterSelected = 0;
     }
-    fill();
+    if (!preserveForm) fill();
     $('sub-dialog-title').textContent = (creating ? 'Créer ' : 'Modifier ') + 'S' + (selected + 1);
     $(kind + '-dialog').showModal(); schedule();
   }
@@ -108,7 +108,7 @@
     $(kind + '-cancel').addEventListener('click', () => closeSettings(kind, false));
     $(kind + '-dialog').addEventListener('cancel', event => { event.preventDefault(); closeSettings(kind, false); });
   }
-  $('edit-room').addEventListener('click', () => { if (commit()) openSettings('room'); });
+  $('edit-room').addEventListener('click', () => { const valid = commit(); openSettings('room', false, !valid); });
   function fillSceneList() {
     $('room-name').textContent = (state.room.shape === 'l' ? 'Pièce en L' : 'Pièce rectangulaire') + (state.room.roof === 'gable' ? ' · toit à deux pans' : '');
     $('room-summary').textContent = ['x', 'y', 'z'].map((key, i) => formatLength(state.room[key], ['room-x', 'room-y', 'room-z'][i])).join(' × ');
@@ -122,7 +122,7 @@
       detail.textContent = b.emitters.length + ' HP · ' + formatLength(b.w, 'box-w') + ' × ' + formatLength(b.d, 'box-d') + ' × ' + formatLength(b.h, 'box-h') + (b.arrayId ? ' · Array A' + b.arrayId : '');
       text.append(name, detail); button.append(text);
       button.addEventListener('click', () => {
-        if (!commit()) return;
+        if (!commit()) { openSettings('sub', false, true); return; }
         const previous = selected, previousEmitter = emitterSelected; selected = i; emitterSelected = 0;
         openSettings('sub');
         editSnapshot.selected = previous;
@@ -485,6 +485,7 @@
       if (drag.tool === 'rotate' && Math.abs(wrapAngle(placed[selected].angle - b.angle)) > 1e-6) {
         showError('Rotation arrêtée : ce cran ferait sortir un sub de la pièce ou traverser le toit.'); return;
       }
+      Acoustics.validate({ ...state, boxes: placed }, formatLength);
       state.boxes = placed;
     }
     catch (error) { showError(error.message); return; }

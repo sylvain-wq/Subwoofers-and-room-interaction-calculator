@@ -236,6 +236,37 @@
     const raised = Assemblies.place(boxes, 0, { ...boxes[0], z: 5 }, roof, true);
     assert(raised.every(box => RoomShape.containsBox(roof, box)) && near(raised[1].z - raised[0].z, .5, 1e-8), 'array traversant le toit');
   });
+  test('limites : chaque arrêt contre un mur reste valide et permet de repartir', () => {
+    const s = scene();
+    s.room = RoomShape.normalize({ x: 5.714, y: 5.172, z: 2.4384, q: 20, shape: 'l', notchX: 1.8288, notchY: 2.286 });
+    const original = { ...s.boxes[0], x: .3, y: .2, angle: 0 };
+    for (const target of [{ x: 10 }, { x: -10 }, { y: 10 }, { y: -10 }, { z: 10 }, { z: -10 }]) {
+      s.boxes = Assemblies.place([original], 0, { ...original, ...target }, s.room, true);
+      Acoustics.validate(s);
+      Acoustics.validate(JSON.parse(JSON.stringify(s)));
+      const bounds = RoomGeometry.bounds(s.boxes[0], s.room);
+      assert(s.boxes[0].x <= bounds.maxX + RoomShape.tolerance && s.boxes[0].y <= bounds.maxY + RoomShape.tolerance, 'dépassement accepté par la géométrie');
+      s.boxes = Assemblies.place(s.boxes, 0, original, s.room, true);
+      Acoustics.validate(s);
+      assert(near(s.boxes[0].x, original.x, 1e-8) && near(s.boxes[0].y, original.y, 1e-8) && near(s.boxes[0].z, 0, 1e-8), 'départ du mur bloqué');
+    }
+    const outside = { ...original, y: s.room.y - original.d + 5e-10 };
+    assert(!RoomShape.containsBox(s.room, outside), 'tolérance de déplacement plus permissive que la validation');
+  });
+  test('limites : caisson tourné et array restent valides aux coins et sous le toit', () => {
+    const s = scene();
+    s.room = RoomShape.normalize({ x: 5.714, y: 5.172, z: 2.4384, q: 20, shape: 'l', notchX: 1.8288, notchY: 2.286, roof: 'gable', eaveZ: 1.8 });
+    const original = { ...s.boxes[0], x: 1, y: .5, angle: 37 };
+    for (const boxes of [[original], Assemblies.attach(Assemblies.duplicate([original], 0, s.room), 0)]) {
+      for (const target of [{ x: 10, y: 10 }, { x: -10, y: -10 }, { z: 10 }]) {
+        s.boxes = Assemblies.place(boxes, 0, { ...boxes[0], ...target }, s.room, true);
+        Acoustics.validate(s);
+        s.boxes = Assemblies.place(s.boxes, 0, boxes[0], s.room, true);
+        Acoustics.validate(s);
+        assert(near(s.boxes[0].x, boxes[0].x, 1e-8) && near(s.boxes[0].y, boxes[0].y, 1e-8) && near(s.boxes[0].z, boxes[0].z, 1e-8), 'caisson tourné ou array bloqué au contact');
+      }
+    }
+  });
   const frame = document.getElementById('app');
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument, win = frame.contentWindow;
@@ -345,6 +376,37 @@
       assert(!el('room-dialog').querySelector('.config-error').hidden, 'branche trop étroite acceptée');
       el('room-cancel').click();
       assert(el('room-shape').value === 'rectangle' && el('room-roof').value === 'flat' && el('error').hidden, 'annulation de la géométrie sans effet');
+    });
+    test('interface : atteindre un coin puis repartir sans bloquer la scène', () => {
+      const canvas = el('scene'), scale = 780 / 9, vertical = Math.hypot(.42, .86);
+      el('view-top').click();
+      doc.querySelector('input[name="placement-tool"][value="move"]').checked = true;
+      const x = 500 + (.55 - 2) * scale, y = 355 + (.45 - 2.5) * vertical * scale;
+      pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x, y + 1000); pointer(canvas, 'pointerup', x, y + 1000);
+      assert(near(Number(el('box-y').value), 4500, 1e-6) && el('error').hidden, 'arrêt au mur invalide');
+      input('frequency', 60);
+      assert(el('error').hidden && el('frequency-value').textContent === '60 Hz', 'configuration refusée après contact avec le mur');
+      const atWall = 355 + (Number(el('box-y').value) / 1000 + .25 - 2.5) * vertical * scale;
+      pointer(canvas, 'pointerdown', x, atWall); pointer(canvas, 'pointermove', x, atWall - 60); pointer(canvas, 'pointerup', x, atWall - 60);
+      assert(Number(el('box-y').value) < 4400 && el('error').hidden, 'impossible de repartir du mur');
+      pointer(canvas, 'pointerdown', 5, 5); pointer(canvas, 'pointerup', 5, 5);
+      assert(el('sub-placement').hidden, 'désélection bloquée après déplacement');
+      el('sub-list').querySelector('button').click();
+      assert(el('sub-dialog').open, 'paramètres inaccessibles après contact avec le mur');
+      el('sub-cancel').click(); input('box-y', 200); input('frequency', 50); el('view-reset').click();
+      doc.querySelector('input[name="placement-tool"][value="move"]').checked = true;
+    });
+    test('interface : les paramètres restent accessibles pour corriger une position invalide', () => {
+      input('box-y', 4500.000001);
+      assert(!el('error').hidden, 'position hors limites acceptée');
+      el('sub-list').querySelector('button').click();
+      assert(el('sub-dialog').open && el('box-y').value === '4500.000001' && !el('sub-dialog').querySelector('.config-error').hidden, 'correction bloquée ou saisie invalide perdue');
+      input('box-y', 200); el('sub-apply').click();
+      assert(!el('sub-dialog').open && el('error').hidden, 'position corrigée refusée');
+      input('room-x', 1000); el('edit-room').click();
+      assert(el('room-dialog').open && el('room-x').value === '1000', 'paramètres de pièce inaccessibles ou saisie perdue');
+      input('room-x', 4000); el('room-apply').click();
+      assert(!el('room-dialog').open && el('error').hidden, 'pièce corrigée refusée');
     });
     test('interface : conversion de toutes les longueurs et aller-retour', () => {
       const expected = { 'room-x': 4000, 'room-y': 5000, 'room-z': 2600, 'box-w': 500, 'box-d': 500, 'box-h': 500, 'box-x': 300, 'box-y': 200, 'box-z': 0, 'driver-x': 250, 'driver-z': 250, 'slice': 1200 };
