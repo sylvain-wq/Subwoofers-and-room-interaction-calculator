@@ -5,13 +5,13 @@
   const unitInfo = { mm: [1000, 'mm'], m: [1, 'm'], in: [1 / .0254, 'po'], ft: [1 / .3048, 'pi'] };
   const ids = ['drawing-w', 'drawing-d', 'drawing-h', 'drawing-u', 'drawing-v'];
   const units = {}, shown = {};
-  let draft, kind, selected, source = 0, apply, gesture = null, adjustment = '';
+  let draft, kind, selected, source = 0, apply, gesture = null, boundary = null, adjustment = '';
   const box = () => draft.boxes[selected];
   const dimensions = () => kind === 'room' ? draft.room : box();
   const keys = () => kind === 'room' ? ['x', 'y', 'z'] : ['w', 'd', 'h'];
   const emitter = () => box().emitters[source];
   function error(message) { $('drawing-error').textContent = message; $('drawing-error').hidden = !message; }
-  function display(value, id) { return String(Number((value * unitInfo[units[id]][0]).toFixed(8))); }
+  function display(value, id) { return String(Number((value * unitInfo[units[id]][0]).toFixed({ mm: 1, m: 3, in: 2, ft: 3 }[units[id]]))); }
   function write(id, value) { $(id).value = display(value, id); shown[id] = $(id).value; }
   function read(id, original) { return $(id).value === shown[id] ? original : $(id).valueAsNumber / unitInfo[units[id]][0]; }
   for (const id of ids) {
@@ -28,6 +28,7 @@
   function readFields() {
     const d = dimensions(), k = keys();
     ids.slice(0, 3).forEach((id, i) => { d[k[i]] = read(id, d[k[i]]); });
+    if (kind === 'room' && d.shape === 'polygon') draft.room = RoomShape.resize(d, d.x, d.y);
     if (kind === 'box') {
       emitter().x = read('drawing-u', emitter().x); emitter().z = read('drawing-v', emitter().z);
     }
@@ -53,6 +54,7 @@
   function fill() {
     const d = dimensions(), k = keys();
     ids.slice(0, 3).forEach((id, i) => write(id, d[k[i]]));
+    if (kind === 'room') $('drawing-shape').value = d.shape;
     if (kind === 'box') {
       $('drawing-emitter').replaceChildren();
       box().emitters.forEach((e, i) => {
@@ -73,6 +75,10 @@
   }
   function planTransform() {
     const d = dimensions(), k = keys(), max = kind === 'room' ? 15 : 3;
+    if (kind === 'room') {
+      const scale = Math.min(440 / d.x, 340 / d.y);
+      return { extent: 350 / scale, scale, x: (650 - d.x * scale) / 2, y: (500 + d.y * scale) / 2 };
+    }
     const extent = Math.min(max, Math.max(kind === 'room' ? 6 : 1, Math.max(d[k[0]], d[k[1]]) * 1.2));
     return { extent, scale: 350 / extent, x: 90, y: 430 };
   }
@@ -85,7 +91,7 @@
     const d = dimensions();
     return keys().every(key => Number.isFinite(d[key]) && d[key] > 0 && d[key] <= 15);
   }
-  function text(ctx, value, x, y) { ctx.fillStyle = '#dce4d9'; ctx.font = '15px Arial'; ctx.fillText(I18n.text(value), x, y); }
+  function text(ctx, value, x, y, size = 15) { ctx.fillStyle = '#dce4d9'; ctx.font = size + 'px Arial'; ctx.fillText(I18n.text(value), x, y); }
   function draw() {
     const ctx = plan.getContext('2d'), d = dimensions(), k = keys();
     ctx.clearRect(0, 0, plan.width, plan.height);
@@ -93,10 +99,18 @@
       faceCanvas.getContext('2d').clearRect(0, 0, 650, 440);
       return;
     }
-    const t = gesture && gesture.type === 'plan' ? gesture.transform : planTransform();
+    const t = { ...(gesture && gesture.type === 'plan' ? gesture.transform : planTransform()) };
+    if (gesture && gesture.offset && kind === 'room') { t.x += gesture.offset[0] * t.scale; t.y -= gesture.offset[1] * t.scale; }
     const w = d[k[0]] * t.scale, h = d[k[1]] * t.scale;
     ctx.strokeStyle = '#2c352d'; ctx.lineWidth = 1;
-    for (let i = 0; i <= 10; i++) {
+    if (kind === 'room') {
+      for (let x = (t.x % 35 + 35) % 35; x < 650; x += 35) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 500); ctx.stroke();
+      }
+      for (let y = (t.y % 35 + 35) % 35; y < 500; y += 35) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(650, y); ctx.stroke();
+      }
+    } else for (let i = 0; i <= 10; i++) {
       const offset = i * 35;
       ctx.beginPath(); ctx.moveTo(t.x, t.y - offset); ctx.lineTo(t.x + 350, t.y - offset); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(t.x + offset, t.y); ctx.lineTo(t.x + offset, t.y - 350); ctx.stroke();
@@ -107,14 +121,42 @@
     ctx.closePath(); ctx.fillStyle = '#a5cf2d28'; ctx.fill();
     ctx.strokeStyle = '#a5cf2d'; ctx.lineWidth = 2; ctx.stroke();
     if (kind === 'room' && d.roof === 'gable') {
-      const edge = RoomShape.roofEdges(d).slice(-1)[0];
-      ctx.setLineDash([6, 4]); ctx.beginPath();
-      ctx.moveTo(t.x + edge[0][0] * t.scale, t.y - edge[0][1] * t.scale);
-      ctx.lineTo(t.x + edge[1][0] * t.scale, t.y - edge[1][1] * t.scale); ctx.stroke(); ctx.setLineDash([]);
+      ctx.setLineDash([6, 4]);
+      for (const edge of RoomShape.ridge(d)) {
+        ctx.beginPath(); ctx.moveTo(t.x + edge[0][0] * t.scale, t.y - edge[0][1] * t.scale);
+        ctx.lineTo(t.x + edge[1][0] * t.scale, t.y - edge[1][1] * t.scale); ctx.stroke();
+      }
+      ctx.setLineDash([]);
     }
-    text(ctx, display(d[k[0]], 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1] + ' · X', t.x, t.y + 28);
-    text(ctx, display(d[k[1]], 'drawing-d') + ' ' + unitInfo[units['drawing-d']][1] + ' · Y', t.x + w + 10, t.y - h / 2);
-    $('drawing-size').textContent = 'Grille : ' + display(t.extent / 10, 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1] + ' par carreau. Glissez pour redessiner les dimensions au sol.';
+    if (kind === 'room') {
+      const ratio = plan.width / plan.getBoundingClientRect().width, radius = 6 * ratio, fontSize = Math.max(13, 12 * ratio);
+      if (boundary && !boundary.corner) {
+        const a = outline[boundary.index], b = outline[(boundary.index + 1) % outline.length];
+        ctx.beginPath(); ctx.moveTo(t.x + a[0] * t.scale, t.y - a[1] * t.scale); ctx.lineTo(t.x + b[0] * t.scale, t.y - b[1] * t.scale);
+        ctx.strokeStyle = '#ffdb70'; ctx.lineWidth = 4; ctx.stroke();
+      }
+      outline.forEach(([x, y], i) => {
+        ctx.beginPath(); ctx.arc(t.x + x * t.scale, t.y - y * t.scale, radius, 0, 2 * Math.PI);
+        ctx.fillStyle = boundary && boundary.corner && boundary.index === i ? '#ffdb70' : '#dfff99';
+        ctx.fill(); ctx.strokeStyle = '#172017'; ctx.lineWidth = 2; ctx.stroke();
+      });
+      outline.forEach((a, i) => {
+        const b = outline[(i + 1) % outline.length], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
+        const label = display(length, 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1];
+        const x = t.x + (a[0] + b[0]) / 2 * t.scale + dy / length * 18 * ratio;
+        const y = t.y - (a[1] + b[1]) / 2 * t.scale + dx / length * 18 * ratio;
+        ctx.font = fontSize + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const width = ctx.measureText(label).width + 8 * ratio, height = fontSize + 6 * ratio;
+        ctx.fillStyle = '#141b14'; ctx.fillRect(x - width / 2, y - height / 2, width, height); text(ctx, label, x, y, fontSize);
+      });
+      ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    }
+    if (kind === 'box') {
+      text(ctx, display(d[k[0]], 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1] + ' · X', t.x, t.y + 28);
+      text(ctx, display(d[k[1]], 'drawing-d') + ' ' + unitInfo[units['drawing-d']][1] + ' · Y', t.x + w + 10, t.y - h / 2);
+    }
+    $('drawing-size').textContent = 'Grille : ' + display(t.extent / 10, 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1]
+      + (kind === 'room' ? ' par carreau. Glissez un mur ou une boule ronde.' : ' par carreau. Glissez pour redessiner les dimensions au sol.');
     if (kind !== 'box') return;
     const fc = faceCanvas.getContext('2d'), f = faceTransform();
     fc.clearRect(0, 0, 650, 440); fc.fillStyle = '#253022';
@@ -129,6 +171,20 @@
     });
     text(fc, RoomGeometry.faceNames[emitter().face] + ' · vue en coordonnées locales de la face', 24, 28);
     text(fc, '0', f.x - 18, f.y + 18);
+  }
+  function hitBoundary(position, transform) {
+    const points = RoomShape.polygon(draft.room).map(([x, y]) => [transform.x + x * transform.scale, transform.y - y * transform.scale]);
+    const tolerance = 12 * plan.width / plan.getBoundingClientRect().width;
+    const corner = points.findIndex(p => Math.hypot(position[0] - p[0], position[1] - p[1]) <= tolerance);
+    if (corner >= 0) return { index: corner, corner: true };
+    let nearest = null, distance = tolerance;
+    points.forEach((a, i) => {
+      const b = points[(i + 1) % points.length], dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((position[0] - a[0]) * dx + (position[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+      const d = Math.hypot(position[0] - a[0] - t * dx, position[1] - a[1] - t * dy);
+      if (d < distance) { distance = d; nearest = { index: i, corner: false }; }
+    });
+    return nearest;
   }
   function addEmitter(x, z) {
     if (!validDimensions()) { error('Corrigez les dimensions avant de placer un haut-parleur.'); return; }
@@ -155,11 +211,34 @@
     readFields();
     if (!validDimensions()) { error('Corrigez les dimensions avant de dessiner.'); return; }
     const transform = planTransform(), start = coordinates(plan, event);
-    gesture = { type: 'plan', transform, start }; plan.setPointerCapture(event.pointerId);
+    if (kind === 'room') {
+      boundary = hitBoundary(start, transform);
+      if (!boundary) { draw(); return; }
+    }
+    gesture = { type: 'plan', transform, start, original: JSON.parse(JSON.stringify(draft)), offset: [0, 0] };
+    plan.setPointerCapture(event.pointerId); event.preventDefault(); draw();
   });
   plan.addEventListener('pointermove', event => {
-    if (!gesture || gesture.type !== 'plan') return;
+    if (!gesture || gesture.type !== 'plan') {
+      if (kind === 'room' && validDimensions()) plan.style.cursor = hitBoundary(coordinates(plan, event), planTransform()) ? 'grab' : 'default';
+      return;
+    }
     const p = coordinates(plan, event), t = gesture.transform, d = dimensions(), k = keys();
+    if (kind === 'room') {
+      try {
+        const delta = [p[0] - gesture.start[0], gesture.start[1] - p[1]].map(v => Math.round(v / t.scale * 1000) / 1000);
+        const moved = RoomShape.moveBoundary(gesture.original.room, boundary.index, delta, boundary.corner);
+        const next = JSON.parse(JSON.stringify(gesture.original)); next.room = moved.room;
+        Acoustics.validate({ ...next, boxes: [], microphone: next.microphone && { ...next.microphone, enabled: false } });
+        next.boxes.forEach(b => { b.x -= moved.offset[0]; b.y -= moved.offset[1]; });
+        if (next.microphone) {
+          next.microphone.x = Math.max(0, Math.min(next.room.x, next.microphone.x - moved.offset[0]));
+          next.microphone.y = Math.max(0, Math.min(next.room.y, next.microphone.y - moved.offset[1]));
+        }
+        draft = next; gesture.offset = moved.offset; fill(); check(); draw();
+      } catch (e) { error(e.message); }
+      return;
+    }
     const min = kind === 'room' ? 2 : .1, max = kind === 'room' ? 15 : 3;
     d[k[0]] = Math.min(max, Math.max(min, Math.round(Math.abs(p[0] - gesture.start[0]) / t.scale * 1000) / 1000));
     d[k[1]] = Math.min(max, Math.max(min, Math.round(Math.abs(p[1] - gesture.start[1]) / t.scale * 1000) / 1000));
@@ -185,6 +264,12 @@
   });
   for (const canvas of [plan, faceCanvas]) for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     canvas.addEventListener(type, () => { gesture = null; draw(); });
+  $('drawing-shape').addEventListener('change', () => {
+    try {
+      readFields(); draft.room = RoomShape.preset(draft.room, $('drawing-shape').value);
+      boundary = null; check(); fill(); draw();
+    } catch (e) { error(e.message); $('drawing-shape').value = draft.room.shape; }
+  });
   $('drawing-emitter').addEventListener('change', () => { readFields(); source = Number($('drawing-emitter').value); fill(); draw(); });
   $('drawing-face-select').addEventListener('change', () => {
     readFields(); emitter().face = $('drawing-face-select').value; fill(); check(); draw();
@@ -205,12 +290,18 @@
     apply(draft, adjustment); dialog.close();
   });
   document.addEventListener('languagechange', () => { if (dialog.open) draw(); });
+  root.addEventListener('resize', () => { if (dialog.open) { gesture = null; draw(); } });
   root.DrawingEditors = {
     open(nextKind, state, index, system, fieldUnits, callback) {
       kind = nextKind; selected = index; draft = JSON.parse(JSON.stringify(state)); source = 0; apply = callback; gesture = null;
+      boundary = null;
       adjustment = ''; $('drawing-adjustment').hidden = true;
       $('drawing-title').textContent = kind === 'room' ? 'Dessiner la pièce' : 'Dessiner le caisson et ses haut-parleurs';
-      $('drawing-help').textContent = 'Glissez dans le plan pour régler les dimensions hors tout, puis ajustez les cotes. La forme en L et le toit se règlent dans la fenêtre de la pièce ; leur contour est représenté ici. Les modifications restent dans cette fenêtre jusqu’à Appliquer. Annuler ou Échap les abandonne.';
+      $('drawing-help').textContent = kind === 'room'
+        ? 'Choisissez une forme ici. Glissez chaque mur séparément, y compris le creux du L ; les boules déplacent les coins indépendamment pour créer des angles. Les cotes changent les dimensions hors tout. Les modifications restent dans cette fenêtre jusqu’à Appliquer. Annuler ou Échap les abandonne.'
+        : 'Glissez dans le plan pour régler les dimensions hors tout, puis ajustez les cotes. Les modifications restent dans cette fenêtre jusqu’à Appliquer. Annuler ou Échap les abandonne.';
+      $('drawing-room-shape').hidden = kind !== 'room'; plan.style.cursor = kind === 'room' ? 'default' : 'grab';
+      $('drawing-overall').open = kind === 'box';
       $('drawing-face-panel').hidden = kind === 'room'; $('drawing-drivers').hidden = kind === 'room';
       const fixed = kind === 'box' && Assemblies.members(draft.boxes, selected).length > 1;
       for (const id of ids.slice(0, 3)) { $(id).disabled = fixed; $(id + '-unit').disabled = fixed; }

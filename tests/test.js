@@ -267,6 +267,52 @@
     small.x = 1.75;
     assert(RoomShape.containsBox(room, small), 'caisson sous le faîtage rejeté');
   });
+  test('contour : murs indépendants, creux du L, coins obliques et origine', () => {
+    const r = RoomShape.normalize(scene().room);
+    const wall = RoomShape.moveBoundary(r, 1, [1, 2], false);
+    assert(wall.room.shape === 'rectangle' && wall.room.x === 5 && wall.room.y === 5, 'mur déplacé tangentiellement ou côté opposé modifié');
+    const left = RoomShape.moveBoundary(r, 3, [-1, 0], false);
+    assert(left.offset[0] === -1 && left.room.x === 5, 'agrandissement vers les coordonnées négatives impossible');
+    const l = RoomShape.preset(r, 'l'), inner = RoomShape.moveBoundary(l, 3, [-.4, 0], false);
+    assert(near(inner.room.notchX, l.notchX + .4, 1e-10) && inner.room.x === l.x && inner.room.y === l.y, 'creux du L redimensionnant toute la pièce');
+    const angled = RoomShape.moveBoundary(r, 2, [-.7, -.4], true).room;
+    assert(angled.shape === 'polygon' && JSON.stringify(angled.vertices.slice(0, 2)) === '[[0,0],[4,0]]'
+      && angled.vertices[3][0] === 0 && angled.vertices[3][1] === 5, 'un coin entraînant les autres');
+    const scaled = RoomShape.resize(angled, 8, 10);
+    assert(near(scaled.vertices[2][0], 6.6, 1e-10) && near(scaled.vertices[2][1], 9.2, 1e-10), 'cotes hors tout désynchronisées du contour');
+    for (const vertices of [[[0, 0], [4, 5], [0, 5], [4, 0]], [[0, 0], [4, 0], [2, 0], [4, 5], [0, 5]],
+      [[0, 0], [4, 0], [4, 5], [0, 5], [0, 0]], [[0, 0], [NaN, 0], [4, 5], [0, 5]]]) {
+      let failed = false; try { RoomShape.fromPolygon(r, vertices); } catch (_) { failed = true; }
+      assert(failed, 'croisement, chevauchement, fermeture dupliquée ou coordonnée invalide accepté');
+    }
+  });
+  test('polygone concave : empreinte complète, découpage exact et micro intérieur', () => {
+    const r = RoomShape.preset(RoomShape.normalize({ ...scene().room, shape: 'l', notchX: 2, notchY: 2 }), 'polygon');
+    const b = { ...scene().boxes[0], w: 2, d: .4, x: .95, y: 2.75, angle: -45 };
+    assert(RoomShape.footprint(b).every(p => RoomShape.inside(r, ...p)) && !RoomShape.containsBox(r, b), 'côtés traversant le coin rentrant acceptés');
+    const v = RoomShape.preset(RoomShape.normalize({ ...scene().room, x: 4, y: 4 }), 'v');
+    const patches = RoomShape.patches(v, 0, 0, 4, 4, 0);
+    const area = patches.reduce((sum, p) => sum + Math.abs(p.reduce((a, b, i) => { const c = p[(i + 1) % p.length]; return a + b[0] * c[1] - b[1] * c[0]; }, 0)) / 2, 0);
+    assert(near(area, 5.4, 1e-9) && !RoomShape.inside(v, 2, 3), 'encoche en V peinte comme un rectangle');
+    const mic = RoomShape.placeMicrophone(v, [], { enabled: true, x: 2, y: 3, z: 1.1 });
+    assert(RoomShape.inside(v, mic.x, mic.y, mic.z), 'centre du rectangle utilisé hors du V');
+    const roof = { ...v, roof: 'gable', eaveZ: 1.5 };
+    assert(RoomShape.ridge(roof).every(edge => edge.every(p => RoomShape.inside(roof, ...p))), 'faîtage traversant le vide');
+  });
+  test('polygone : recentrage des arrays et espacement limité au premier mur', () => {
+    const v = RoomShape.preset(RoomShape.normalize(scene().room), 'v');
+    const first = { ...scene().boxes[0], w: .3, d: .3, h: .3, x: 0, y: 0, angle: 0, arrayId: 7 };
+    const boxes = [first, { ...first, x: .3 }], before = JSON.stringify(boxes), placed = Assemblies.relocate(boxes, v).boxes;
+    assert(placed.every(b => b.arrayId === 7 && RoomShape.containsBox(v, b)) && near(placed[1].x - placed[0].x, .3, 1e-9)
+      && JSON.stringify(boxes) === before, 'array détaché, déformé ou hors du V');
+    const room = RoomShape.fromPolygon(v, [[0, 0], [6, 0], [6, 4], [4, 4], [4, 1], [3.5, 1], [3.5, 4], [2.5, 4], [2.5, 1], [2, 1], [2, 4], [0, 4]]).room;
+    const array = [{ ...first, x: 2.7, y: 2 }, { ...first, x: 3, y: 2 }];
+    const spacing = Assemblies.spacing(array, 0, room, 'x');
+    const far = [{ ...array[0], x: 1.2 }, { ...array[1], x: 4.5 }];
+    const crossing = [{ ...array[0], x: 2.2 }, { ...array[1], x: 3.5 }];
+    assert(spacing && near(spacing.max, .4, 1e-7) && spacing.at(spacing.max).every(b => RoomShape.containsBox(room, b))
+      && far.every(b => RoomShape.containsBox(room, b)) && crossing.some(b => !RoomShape.containsBox(room, b)), 'curseur sautant un mur pour atteindre une autre branche');
+  });
   test('arrays : duplication profonde, contacts et assemblage solidaire', () => {
     const room = RoomShape.normalize(scene().room), b = { ...scene().boxes[0], x: .3, y: .2, angle: 90 };
     let boxes = Assemblies.duplicate([b], 0, room);
@@ -467,6 +513,44 @@
       assert(/0 filtre/.test(el('response-summary').textContent), 'annulation de la réponse sans effet');
     });
     async function testPlacementAndMusic(savedProject, upload) {
+      await testAsync('éditeur : arêtes cotées, coin indépendant, croisement rejeté et JSON polygonal', async () => {
+        const backup = await savedProject();
+        try {
+          changeUnit('mm'); el('edit-room').click(); el('draw-room').click();
+          const plan = el('drawing-plan'), context = plan.getContext('2d'), fillText = context.fillText, labels = [];
+          context.fillText = function (text, ...args) { labels.push(text); return fillText.call(this, text, ...args); };
+          try { change('drawing-shape', 'l'); } finally { context.fillText = fillText; }
+          assert(labels.filter(text => /^[\d.]+ mm$/.test(text)).length === 6 && !el('drawing-overall').open, 'longueurs des six arêtes absentes ou cotes latérales dépliées');
+          change('drawing-shape', 'rectangle');
+          const width = Number(el('drawing-w').value) / 1000, depth = Number(el('drawing-d').value) / 1000;
+          const scale = Math.min(440 / width, 340 / depth), x = (650 - width * scale) / 2, y = (500 + depth * scale) / 2;
+          pointer(plan, 'pointerdown', x + width * scale, y - depth * scale);
+          pointer(plan, 'pointermove', x + (width - .4) * scale, y - (depth - .3) * scale);
+          pointer(plan, 'pointerup', x + (width - .4) * scale, y - (depth - .3) * scale);
+          assert(el('drawing-shape').value === 'polygon' && el('drawing-error').hidden, 'coin indépendant indisponible');
+          pointer(plan, 'pointerdown', x + (width - .4) * scale, y - (depth - .3) * scale);
+          pointer(plan, 'pointermove', x - scale, y - depth * scale / 2);
+          assert(!el('drawing-error').hidden, 'mur croisé accepté');
+          pointer(plan, 'pointerup', x - scale, y - depth * scale / 2);
+          el('drawing-apply').click(); el('room-apply').click();
+          const saved = await savedProject();
+          assert(saved.room.shape === 'polygon' && near(saved.room.vertices[2][0], width - .4, .0011)
+            && saved.room.vertices[1][0] === width && saved.room.vertices[3][1] === depth, 'autres coins déplacés ou dernier contour valide perdu');
+          await upload(JSON.stringify(saved));
+          assert(JSON.stringify((await savedProject()).room) === JSON.stringify(saved.room), 'contour perdu au rechargement');
+          el('edit-room').click(); el('draw-room').click();
+          input('drawing-w', 0); change('drawing-shape', 'v');
+          assert(!el('drawing-error').hidden, 'préréglage invalide sans message');
+          input('drawing-w', width * 1000); change('drawing-shape', 'v');
+          assert(el('drawing-shape').value === 'polygon', 'préréglage V absent');
+          el('drawing-cancel').click(); el('room-cancel').click();
+          assert(JSON.stringify((await savedProject()).room) === JSON.stringify(saved.room), 'annulation du V sans effet');
+        } finally {
+          if (el('drawing-dialog').open) el('drawing-cancel').click();
+          if (el('room-dialog').open) el('room-cancel').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
       await testAsync('pièce : subs près des murs recentrés, champs synchronisés et annulation complète', async () => {
         const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
         configured.room = RoomShape.normalize({ x: 4, y: 5, z: 2.6, q: 20, notchX: 2, notchY: 2 });
@@ -731,8 +815,8 @@
     test('éditeur pièce : dessin, cotes indépendantes, annulation et application', () => {
       el('draw-room').click(); assert(el('drawing-dialog').open, 'fenêtre non ouverte');
       const plan = el('drawing-plan');
-      pointer(plan, 'pointerdown', 90, 430); pointer(plan, 'pointermove', 440, 80); pointer(plan, 'pointerup', 440, 80);
-      assert(Number(el('drawing-w').value) === 6000 && Number(el('drawing-d').value) === 6000, 'rectangle non dessiné');
+      pointer(plan, 'pointerdown', 461, 250); pointer(plan, 'pointermove', 529, 250); pointer(plan, 'pointerup', 529, 250);
+      assert(Number(el('drawing-w').value) === 5000 && Number(el('drawing-d').value) === 5000, 'mur droit non déplacé indépendamment');
       assert(Number(el('room-x').value) === 4000, 'édition appliquée trop tôt');
       el('drawing-cancel').click(); assert(Number(el('room-x').value) === 4000, 'annulation sans effet');
       el('draw-room').click(); change('drawing-w-unit', 'm'); input('drawing-w', 4.1);
@@ -1288,6 +1372,7 @@
           el('mic-enabled').checked = false; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
           input('mic-x', 3500); input('mic-y', 4500); input('mic-z', 2400);
           el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
+          assert(!el('mic-progress').hidden && el('mic-progress').value === 0, 'progression initiale absente');
           assert(el('mic-enabled').checked && !el('mic-controls').hidden && el('error').hidden, 'activation refusée au lieu de replacer le micro');
           Acoustics.validate(await savedProject());
           await upload(JSON.stringify(configured));
@@ -1420,6 +1505,7 @@
         el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
         const status = await finished;
         assert(/^86 points/.test(status) && !el('mic-response').hidden && !el('mic-controls').hidden && el('mic-power-state').textContent === 'On', status);
+        assert(!el('mic-progress').hidden && el('mic-progress').value === 86 && el('mic-progress').max === 86, 'barre non terminée');
         const stageBounds = doc.querySelector('.viewer-stage').getBoundingClientRect(), responseBounds = el('mic-response').getBoundingClientRect();
         assert(responseBounds.top >= stageBounds.bottom && responseBounds.bottom <= el('selection-status').getBoundingClientRect().top, 'courbe micro non placée entre la vue et les textes explicatifs');
         input('mic-height', 1.5);
@@ -1444,7 +1530,29 @@
         await new Promise(resolve => setTimeout(resolve, 400));
         assert(el('mic-response').hidden && el('mic-controls').hidden && el('mic-power-state').textContent === 'Off' && el('mic-status').textContent === 'Microphone désactivé.', 'réglages encore visibles ou mesure désactivée remplacée par un résultat obsolète');
         assert(Number(el('mic-z').value) === 1.5, 'désactivation effaçant la hauteur configurée');
+        assert(el('mic-progress').hidden && el('mic-progress').value === 0, 'ancienne progression conservée');
         el('view-reset').click();
+      });
+      await testAsync('micro : décimales courtes sans perte des coordonnées internes', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
+        configured.microphone = { enabled: false, x: 1.04934597506, y: 1.8836469917, z: 1.23456789 };
+        try {
+          await upload(JSON.stringify(configured)); changeUnit('mm');
+          assert(el('mic-x').value === '1049.3' && el('mic-y').value === '1883.6', 'trop de décimales en mm');
+          fieldUnit('mic-x', 'm'); assert(el('mic-x').value === '1.049', 'trop de décimales en m');
+          changeUnit('in'); assert(el('mic-x').value.split('.')[1].length <= 2, 'trop de décimales en pouces');
+          assert(JSON.stringify((await savedProject()).microphone) === JSON.stringify(configured.microphone), 'affichage arrondi altérant le JSON');
+        } finally { await upload(JSON.stringify(backup)); }
+      });
+      await testAsync('polygone : solveur, masque extérieur et réutilisation précise entre fréquences', async () => {
+        const s = scene(); s.room = RoomShape.moveBoundary(RoomShape.normalize({ ...s.room, x: 2, y: 2, z: 1.8 }), 2, [-.4, -.2], true).room;
+        s.boxes[0].x = .2; s.boxes[0].y = .2;
+        const map = await Acoustics.calculateVolume(s), prepared = NumericalAcoustics.prepare(s), point = { x: .7, y: .8, z: 1 };
+        assert(map.values.some(v => v === null) && map.values.filter(v => v !== null).every(Number.isFinite) && map.residual <= 1e-5, 'polygone non résolu ou extérieur inclus');
+        for (const frequency of [49, 50, 51, 100]) {
+          const warm = await prepared(frequency, point), cold = await Acoustics.pressure({ ...s, frequency }, point);
+          assert(warm.residual <= 1e-5 && Math.abs(20 * Math.log10(Math.hypot(warm.re, warm.im) / Math.hypot(cold.re, cold.im))) < .02, 'réutilisation modifiant la précision');
+        }
       });
       await testAsync('micro numérique : balayage complet dans une pièce en L avec toit incliné', async () => {
         const s = scene();

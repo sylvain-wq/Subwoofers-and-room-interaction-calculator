@@ -130,6 +130,7 @@ small { display: block; font-size: .78rem; }
 [hidden] { display: none !important; }
 .canvas-wrap { position: relative; background: #0b0e0d; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 canvas { width: 100%; height: auto; display: block; touch-action: none; cursor: grab; }
+#mic-progress { width: 100%; height: 14px; accent-color: #a5cf2d; }
 canvas:active { cursor: grabbing; }
 .canvas-help, .status { font-size: .82rem; }
 .legend { display: flex; align-items: center; gap: 10px; font-size: .78rem; color: var(--muted); }

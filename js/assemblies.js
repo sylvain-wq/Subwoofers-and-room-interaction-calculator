@@ -118,10 +118,12 @@
       maxX = Math.min(maxX, room.x - inset - Math.max(...footprints[i].map(p => p[0])));
     }
     if (minX > maxX + RoomShape.tolerance || minY > maxY + RoomShape.tolerance) return null;
-    const target = [(room.shape === 'l' ? (room.x - room.notchX) / 2 : room.x / 2)
+    const anchor = RoomShape.center(room);
+    const target = [anchor[0]
       - (Math.min(...points.map(p => p[0])) + Math.max(...points.map(p => p[0]))) / 2,
-    room.y / 2 - (Math.min(...points.map(p => p[1])) + Math.max(...points.map(p => p[1]))) / 2];
-    const lines = [[1, 0, minX], [1, 0, maxX], [0, 1, minY], [0, 1, maxY]];
+    anchor[1] - (Math.min(...points.map(p => p[1])) + Math.max(...points.map(p => p[1]))) / 2];
+    let lines = [[1, 0, minX], [1, 0, maxX], [0, 1, minY], [0, 1, maxY]];
+    if (room.shape === 'polygon') for (const poly of footprints) lines.push(...RoomShape.translationLines(poly, RoomShape.polygon(room)));
     const others = boxes.filter((b, i) => !indices.includes(i) && RoomShape.containsBox(room, b));
     const obstacles = others.map(RoomShape.footprint);
     if (room.shape === 'l') obstacles.push([[room.x - room.notchX, room.y - room.notchY], [room.x, room.y - room.notchY], [room.x, room.y], [room.x - room.notchX, room.y]]);
@@ -129,6 +131,11 @@
       const a = poly.map(p => x * p[0] + y * p[1]), b = obstacle.map(p => x * p[0] + y * p[1]);
       lines.push([x, y, Math.min(...b) - Math.max(...a)], [x, y, Math.max(...b) - Math.min(...a)]);
     }
+    lines = [...new Map(lines.map(line => {
+      const direction = line[0] < -1e-12 || (Math.abs(line[0]) < 1e-12 && line[1] < 0) ? -1 : 1;
+      const normalized = line.map(v => v * direction);
+      return [normalized.map(v => Math.abs(v) < 1e-13 ? '0' : v.toPrecision(14)).join(','), normalized];
+    })).values()];
     // Feasibility changes only at these contact lines; their intersections also cover narrow or exact fits.
     const candidates = [target];
     for (let i = 0; i < lines.length; i++) {
@@ -222,6 +229,29 @@
     const fits = gap => { const placed = at(gap); return indices.every(i => RoomShape.containsBox(room, placed[i])); };
     if (!fits(0)) return null;
     let low = 0, high = room[axis] / (indices.length - 1);
+    if (room.shape === 'polygon') {
+      const start = at(0), cuts = [0, high];
+      ordered.forEach((i, rank) => {
+        const b = start[i], velocity = rank - (indices.length - 1) / 2;
+        if (axis === 'z') { if (rank) cuts.push((RoomShape.maxBase(room, b) - b.z) / rank); return; }
+        const vx = axis === 'x' ? velocity : 0, vy = axis === 'y' ? velocity : 0, poly = RoomShape.footprint(b);
+        for (const [x, y, c] of RoomShape.translationLines(poly, RoomShape.polygon(room))) {
+          const speed = x * vx + y * vy;
+          if (Math.abs(speed) > 1e-12) cuts.push(c / speed);
+        }
+        if (vx && room.roof === 'gable') {
+          const top = b.z + b.h, inset = room.z > room.eaveZ && top > room.eaveZ ? (top - room.eaveZ) * room.x / (2 * (room.z - room.eaveZ)) : 0;
+          poly.forEach(p => cuts.push((inset - p[0]) / vx, (room.x - inset - p[0]) / vx));
+        }
+      });
+      const sorted = [...new Set(cuts.filter(v => v >= 0 && v <= high))].sort((a, b) => a - b);
+      for (let i = 1; i < sorted.length; i++) {
+        const middle = (sorted[i - 1] + sorted[i]) / 2;
+        if (!fits(middle)) { high = middle; break; }
+        if (!fits(sorted[i])) { high = sorted[i]; break; }
+        low = sorted[i];
+      }
+    }
     for (let n = 0; n < 32; n++) { const mid = (low + high) / 2; if (fits(mid)) low = mid; else high = mid; }
     const current = Math.max(0, Math.min(low, ...ordered.slice(1).map((i, n) => bounds(i)[0] - bounds(ordered[n])[1])));
     return { max: low, current, at(gap) {

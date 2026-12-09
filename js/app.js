@@ -7,8 +7,8 @@
     driver: { fc: 35, q: .71, gain: 0, delay: 0, invert: false, response: SubResponse.flat() } });
   let state = { version: 2, room: RoomShape.normalize({ x: 12 * .3048, y: 15 * .3048, z: 8 * .3048, q: 20 }), frequency: 50, slice: 1.2, boxes: [defaultBox()] };
   function defaultMicrophone(room) {
-    const x = room.shape === 'l' ? (room.x - room.notchX) / 2 : room.x / 2;
-    return { enabled: false, x, y: room.y / 2, z: Math.min(1.2, RoomShape.ceiling(room, x)) };
+    const [x, y] = RoomShape.center(room);
+    return { enabled: false, x, y, z: Math.min(1.2, RoomShape.ceiling(room, x)) };
   }
   state.microphone = defaultMicrophone(state.room);
   let micHit = null, measuredCurve = null, measurementKey = '', measurementRequest = 0, measurementTimer = null;
@@ -36,7 +36,8 @@
   };
   const fieldUnits = Object.fromEntries(lengthIds.map(id => [id, 'mm']));
   const displayed = {};
-  const displayLength = (value, id) => String(Number((value * units[fieldUnits[id]].factor).toFixed(8)));
+  const displayLength = (value, id) => String(Number((value * units[fieldUnits[id]].factor)
+    .toFixed(id.startsWith('mic-') ? { mm: 1, m: 3, in: 2, ft: 3 }[fieldUnits[id]] : 8)));
   function writeLength(id, value) {
     $(id).value = displayLength(value, id);
     displayed[id] = $(id).value;
@@ -126,7 +127,7 @@
   }
   $('edit-room').addEventListener('click', () => { const valid = commit(); openSettings('room', false, !valid); });
   function fillSceneList() {
-    $('room-name').textContent = (state.room.shape === 'l' ? 'Pièce en L' : 'Pièce rectangulaire') + (state.room.roof === 'gable' ? ' · toit à deux pans' : '');
+    $('room-name').textContent = (state.room.shape === 'polygon' ? 'Pièce polygonale' : state.room.shape === 'l' ? 'Pièce en L' : 'Pièce rectangulaire') + (state.room.roof === 'gable' ? ' · toit à deux pans' : '');
     $('room-summary').textContent = ['x', 'y', 'z'].map((key, i) => formatLength(state.room[key], ['room-x', 'room-y', 'room-z'][i])).join(' × ');
     $('sub-list').replaceChildren();
     state.boxes.forEach((b, i) => {
@@ -256,7 +257,9 @@
     next.frequency = $('frequency').valueAsNumber;
     next.microphone.enabled = $('mic-enabled').checked;
     next.slice = readLength('slice', next.slice);
-    next.room.shape = $('room-shape').value; next.room.roof = $('room-roof').value;
+    if ($('room-shape').value !== state.room.shape) next.room = RoomShape.preset(next.room, $('room-shape').value);
+    else if (next.room.shape === 'polygon') next.room = RoomShape.resize(next.room, next.room.x, next.room.y);
+    next.room.roof = $('room-roof').value;
     const previous = state.boxes[selected], grouped = box && Assemblies.members(state.boxes, selected).length > 1;
     if (grouped && ['w', 'd', 'h'].some(key => box[key] !== previous[key])) throw new Error('Détachez ce sub avant de changer ses dimensions.');
     const roomChanged = ['x', 'y', 'z', 'shape', 'roof', 'notchX', 'notchY', 'eaveZ'].some(key => next.room[key] !== state.room[key]);
@@ -368,22 +371,28 @@
     const key = JSON.stringify([state.room, state.boxes, state.microphone]);
     if (key === measurementKey) { drawMicrophoneCurve(); return; }
     measurementKey = key; clearTimeout(measurementTimer);
+    $('mic-progress').hidden = true; $('mic-progress').value = 0;
     const request = ++measurementRequest;
     measuredCurve = null; $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
     if (!state.microphone.enabled) { $('mic-status').textContent = 'Microphone désactivé.'; return; }
     if (!state.boxes.length) { $('mic-status').textContent = 'Ajoutez un subwoofer pour mesurer une réponse.'; return; }
     $('mic-status').textContent = 'Mesure en cours : 0 / 86 fréquences…';
+    $('mic-progress').hidden = false;
     const snapshot = clone(state), cancelled = () => request !== measurementRequest;
     measurementTimer = setTimeout(async () => {
       try {
         const curve = await Acoustics.measureResponse(snapshot, snapshot.microphone, cancelled, (done, total) => {
-          if (!cancelled()) $('mic-status').textContent = 'Mesure en cours : ' + done + ' / ' + total + ' fréquences…';
+          if (!cancelled()) {
+            $('mic-status').textContent = 'Mesure en cours : ' + done + ' / ' + total + ' fréquences…';
+            $('mic-progress').max = total; $('mic-progress').value = done;
+          }
         });
         if (cancelled()) return;
         measuredCurve = curve;
         $('mic-status').textContent = '86 points · pas 1 Hz · maximum de la courbe = 0 dB · ' + (RoomShape.irregular(snapshot.room) ? 'volumes finis 3D' : 'modèle modal');
       } catch (error) {
         if (cancelled()) return;
+        $('mic-progress').hidden = true; $('mic-progress').value = 0;
         measuredCurve = null; $('mic-status').textContent = 'Mesure impossible : ' + error.message;
       }
       drawMicrophoneCurve();
@@ -472,8 +481,8 @@
         const x0 = i * r.x / map.nx, x1 = (i + 1) * r.x / map.nx, y0 = j * r.y / map.ny, y1 = (j + 1) * r.y / map.ny;
         const value = map.values[j * map.nx + i]; if (value === null) continue;
         const shade = color(value);
-        for (const [x, y, X, Y] of RoomShape.rectangles(r, x0, y0, x1, y1, map.heights[0]))
-          polygon([pt(x, y, map.heights[0]), pt(X, y, map.heights[0]), pt(X, Y, map.heights[0]), pt(x, Y, map.heights[0])], shade, shade);
+        for (const patch of RoomShape.patches(r, x0, y0, x1, y1, map.heights[0]))
+          polygon(patch.map(([x, y]) => pt(x, y, map.heights[0])), shade, shade);
       }
     }
     if (map && map.nz > 1) {
@@ -483,7 +492,19 @@
         const value = map.values[(k * map.ny + j) * map.nx + i]; if (value === null) continue;
         const x = i * dx, y = j * dy, z = k * dz, X = x + dx, Y = y + dy, Z = z + dz;
         const faces = [];
-        for (const rectangle of RoomShape.rectangles(r, x, y, X, Y, z)) {
+        if (r.shape === 'polygon') for (const patch of RoomShape.patches(r, x, y, X, Y, z, Z)) {
+          faces.push(patch.map(([a, b]) => pt(a, b, elevation >= 0 ? Math.min(Z, RoomShape.ceiling(r, a)) : z)));
+          patch.forEach((a, index) => {
+            const b = patch[(index + 1) % patch.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (length < 1e-10) return;
+            const nx = (b[1] - a[1]) / length, ny = (a[0] - b[0]) / length, mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+            const cellEdge = Math.abs(mx - x) < 1e-10 || Math.abs(mx - X) < 1e-10 || Math.abs(my - y) < 1e-10 || Math.abs(my - Y) < 1e-10;
+            if ((cellEdge || !RoomShape.inside(r, mx + nx * 1e-7, my + ny * 1e-7))
+              && nx * Math.sin(yaw) + ny * Math.cos(yaw) >= 0)
+              faces.push([pt(...a, z), pt(...b, z), pt(...b, Math.min(Z, RoomShape.ceiling(r, b[0]))), pt(...a, Math.min(Z, RoomShape.ceiling(r, a[0])))]);
+          });
+        }
+        else for (const rectangle of RoomShape.rectangles(r, x, y, X, Y, z)) {
           const cuts = [rectangle[0], rectangle[2]];
           if (r.roof === 'gable' && rectangle[0] < r.x / 2 && rectangle[2] > r.x / 2) cuts.splice(1, 0, r.x / 2);
           for (let n = 1; n < cuts.length; n++) {

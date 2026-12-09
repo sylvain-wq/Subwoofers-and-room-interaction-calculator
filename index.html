@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=c9c2730">
+  <link rel="stylesheet" href="css/style.css?v=room-editor-v2">
 </head>
 <body>
   <header class="header">
@@ -90,7 +90,7 @@
         <div class="config-error error" role="alert" hidden></div>
         <div class="section-title"><h3>Géométrie de la pièce</h3><button type="button" id="draw-room">Outil de dessin</button></div>
         <div class="fields two">
-          <label>Plan au sol<select id="room-shape"><option value="rectangle">Rectangle</option><option value="l">Pièce en L</option></select></label>
+          <label>Plan au sol<select id="room-shape"><option value="rectangle">Rectangle</option><option value="l">Pièce en L</option><option value="polygon">Forme libre / angles</option></select></label>
           <label>Plafond / toit<select id="room-roof"><option value="flat">Plat</option><option value="gable">Deux pans inclinés</option></select></label>
         </div>
         <div class="fields three">
@@ -235,8 +235,9 @@
       <section id="mic-response" class="mic-response" aria-labelledby="mic-response-title" hidden>
         <h3 id="mic-response-title">Réponse au microphone · 15–100 Hz</h3>
         <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
+        <progress id="mic-progress" value="0" max="86" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
         <p id="mic-status" class="status" role="status" aria-live="polite"></p>
-        <small>Pression omnidirectionnelle au point de la capsule, somme de tous les subs. Référence unique : maximum de cette courbe = 0 dB (pas de SPL absolu). Pas de 1 Hz, sans lissage ; affichage limité à −60 dB. En pièce en L ou à toit incliné, le balayage numérique peut être long ; déplacer le micro ou le désactiver annule la mesure en cours.</small>
+        <small>Pression omnidirectionnelle au point de la capsule, somme de tous les subs. Référence unique : maximum de cette courbe = 0 dB (pas de SPL absolu). Pas de 1 Hz, sans lissage ; affichage limité à −60 dB. En pièce en L, à contour libre ou à toit incliné, le balayage numérique peut être long ; déplacer le micro ou le désactiver annule la mesure en cours.</small>
       </section>
       <p id="selection-status" class="status"></p>
       <p class="status" data-room-adjustment role="status" hidden></p>
@@ -249,10 +250,10 @@
       <p id="calculation-status" class="status" role="status" aria-live="polite"></p>
       <details>
         <summary>Hypothèses et limites du modèle</summary>
-        <p>Pièce rectangulaire à plafond plat : somme des modes à parois rigides jusqu'à 160 Hz, avec amortissement Q. Pièce en L et/ou toit à deux pans : résolution numérique 3D de Helmholtz sur une grille de volumes finis, avec parois rigides en escalier et pertes uniformes Q. La résolution, le nombre de cellules et le résidu sont affichés ; un petit résidu ne garantit pas la précision du maillage. Le calcul reste expérimental et qualitatif.</p>
+        <p>Pièce rectangulaire à plafond plat : somme des modes à parois rigides jusqu'à 160 Hz, avec amortissement Q. Pièce en L, contour libre et/ou toit à deux pans : résolution numérique 3D de Helmholtz sur une grille de volumes finis, avec parois rigides en escalier et pertes uniformes Q. La résolution, le nombre de cellules et le résidu sont affichés ; un petit résidu ne garantit pas la précision du maillage. Le calcul reste expérimental et qualitatif.</p>
         <p>Chaque haut-parleur est un disque émissif cohérent, échantillonné en sept sources omnidirectionnelles. À vitesse de membrane identique, la contribution est proportionnelle à sa surface nominale. La réponse est plate par défaut ; courbe personnalisée ou caisson clos et PEQ sont configurables. Courbe, gain, retard et polarité sont communs au caisson. Le CSV fournit l'amplitude seulement (phase supposée nulle), les PEQ incluent leur phase. Les dimensions ne calculent pas la réponse.</p>
         <p>Les parois réelles, ouvertures, mobilier, absorption dépendante de la fréquence, diffraction et obstacles — y compris les caissons et leurs éventuels chevauchements — ne sont pas modélisés. Les sources proches d'une paroi et les valeurs proches des sources sont particulièrement approximatives.</p>
-        <p>Rectangle à plafond plat : volume 20 × 16 × 12, coupe 32 × 24. Formes irrégulières : grille adaptée aux dimensions, limitée en taille pour le navigateur ; le retrait du L et l'extérieur du toit sont exclus. Les pentes sont approximées par des marches dans le calcul. Une seule normalisation par volume ou coupe ; les cellules semi-transparentes mélangent leurs couleurs à l'écran, sans valeur acoustique de cette superposition.</p>
+        <p>Rectangle à plafond plat : volume 20 × 16 × 12, coupe 32 × 24. Formes irrégulières : grille adaptée aux dimensions, limitée en taille pour le navigateur ; l'extérieur du contour et du toit est exclu. Les murs obliques et les pentes sont approximés par des marches dans le calcul. Les branches trop fines peuvent ne pas être résolues. Une seule normalisation par volume ou coupe ; les cellules semi-transparentes mélangent leurs couleurs à l'écran, sans valeur acoustique de cette superposition.</p>
         <p>La carte représente le niveau d'intensité relative déduit de |p|², normalisé au maximum de chaque volume ou coupe (0 dB), avec une plage visuelle limitée à −30 dB. Elle ne donne ni niveau SPL absolu, ni intensité en W/m² ; les couleurs de deux fréquences ne sont pas comparables en niveau absolu.</p>
       </details>
     </section>
@@ -265,7 +266,7 @@
     <div class="editor-layout">
       <div>
         <h3>Plan coté — vue du dessus</h3>
-        <canvas id="drawing-plan" width="650" height="500" aria-label="Dessiner un rectangle en glissant la souris"></canvas>
+        <canvas id="drawing-plan" width="650" height="500" aria-label="Déplacer un mur ou un coin de la pièce ; redimensionner un caisson"></canvas>
         <p id="drawing-size" class="status"></p>
         <div id="drawing-face-panel">
           <h3>Haut-parleurs sur la face choisie</h3>
@@ -273,9 +274,18 @@
         </div>
       </div>
       <div class="editor-controls">
+        <div id="drawing-room-shape">
+          <h3>Contour fermé</h3>
+          <label>Plan au sol<select id="drawing-shape"><option value="rectangle">Rectangle</option><option value="l">Pièce en L</option><option value="v">Forme en V</option><option value="polygon">Forme libre / angles</option></select></label>
+          <small>Vue du dessus : les coins bougent en X/Y seulement. Le plancher reste horizontal à Z = 0 ; seul le plafond peut être incliné.</small>
+          <small>Glissez un mur pour déplacer ce côté seulement. Glissez une boule ronde pour déplacer un seul coin et créer un angle. Le contour reste fermé ; les croisements sont refusés.</small>
+        </div>
         <h3>Dimensions</h3>
-        <label>Largeur X<input id="drawing-w" type="number" step="any"></label>
-        <label>Profondeur Y<input id="drawing-d" type="number" step="any"></label>
+        <details id="drawing-overall" open>
+          <summary>Dimensions hors tout</summary>
+          <label>Largeur X<input id="drawing-w" type="number" step="any"></label>
+          <label>Profondeur Y<input id="drawing-d" type="number" step="any"></label>
+        </details>
         <label>Hauteur Z<input id="drawing-h" type="number" step="any"></label>
         <div id="drawing-drivers">
           <h3>Sources circulaires</h3>
@@ -341,16 +351,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=paypalme-v1"></script>
+  <script src="js/i18n.js?v=room-editor-v2"></script>
   <script src="js/geometry.js"></script>
-  <script src="js/room-shapes.js"></script>
-  <script src="js/assemblies.js"></script>
+  <script src="js/room-shapes.js?v=room-editor-v2"></script>
+  <script src="js/assemblies.js?v=room-editor-v2"></script>
   <script src="js/response.js"></script>
-  <script src="js/numerical-acoustics.js"></script>
-  <script src="js/acoustics.js"></script>
-  <script src="js/editors.js"></script>
+  <script src="js/numerical-acoustics.js?v=room-editor-v2"></script>
+  <script src="js/acoustics.js?v=room-editor-v2"></script>
+  <script src="js/editors.js?v=room-editor-v2"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/app.js?v=room-editor-v2"></script>
   <script src="js/mouse.js"></script>
   <script src="js/ambient.js"></script>
 </body>

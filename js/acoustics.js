@@ -27,7 +27,7 @@
       const m = s.microphone;
       if (!m || typeof m.enabled !== 'boolean') throw new Error('Microphone : état activé/désactivé invalide.');
       length(m.x, 0, 15, 'Microphone, X', 'mic-x'); length(m.y, 0, 15, 'Microphone, Y', 'mic-y'); length(m.z, 0, 8, 'Microphone, hauteur', 'mic-z');
-      if (m.enabled && !RoomShape.inside(RoomShape.normalize(r), m.x, m.y, m.z)) throw new Error('Microphone : le point de mesure doit rester dans la pièce, sous le toit et hors du retrait du L.');
+      if (m.enabled && !RoomShape.inside(RoomShape.normalize(r), m.x, m.y, m.z)) throw new Error('Microphone : le point de mesure doit rester dans le contour de la pièce et sous le toit.');
     }
     if (s.boxes.length > 8) throw new Error('Le projet peut contenir de 0 à 8 caissons.');
     s.boxes.forEach((b, i) => {
@@ -41,7 +41,7 @@
       length(b.x, bounds.minX, bounds.maxX, name + ', X', 'box-x');
       length(b.y, bounds.minY, bounds.maxY, name + ', Y', 'box-y');
       length(b.z, 0, r.z - b.h, name + ', Z', 'box-z');
-      if (!RoomShape.containsBox(RoomShape.normalize(r), b)) throw new Error(name + ' : le caisson dépasse un mur, le retrait du L ou le toit incliné.');
+      if (!RoomShape.containsBox(RoomShape.normalize(r), b)) throw new Error(name + ' : le caisson dépasse le contour de la pièce ou le toit incliné.');
       const d = b.driver;
       SubResponse.validate(d.response);
       const emitters = RoomGeometry.emitters(b);
@@ -131,19 +131,24 @@
     if (RoomShape.irregular(s.room)) return NumericalAcoustics.calculate(s, true, cancelled);
     return calculateGrid(s, 20, 16, Array.from({ length: 12 }, (_, i) => (i + .5) * s.room.z / 12));
   }
-  function pressure(s, point, cancelled = () => false) {
+  function validateMeasurement(s, point, cancelled) {
     validate(s);
     if (!point || !['x', 'y', 'z'].every(key => typeof point[key] === 'number' && Number.isFinite(point[key]))
       || !RoomShape.inside(RoomShape.normalize(s.room), point.x, point.y, point.z)) throw new Error('Microphone : position de mesure hors de la pièce.');
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour mesurer une réponse.');
     if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+  }
+  function pressure(s, point, cancelled = () => false) {
+    validateMeasurement(s, point, cancelled);
     return RoomShape.irregular(s.room) ? NumericalAcoustics.calculate(s, false, cancelled, point) : calculateGrid(s, 1, 1, [point.z], point);
   }
   async function measureResponse(s, point, cancelled = () => false, progress = () => {}) {
+    validateMeasurement(s, point, cancelled);
+    const numerical = RoomShape.irregular(s.room) ? NumericalAcoustics.prepare(s) : null;
     const samples = [];
     for (let frequency = 15; frequency <= 100; frequency++) {
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
-      const p = await pressure({ ...s, frequency }, point, cancelled);
+      const p = await (numerical ? numerical(frequency, point, cancelled) : calculateGrid({ ...s, frequency }, 1, 1, [point.z], point));
       samples.push({ frequency, power: p.re * p.re + p.im * p.im });
       progress(samples.length, 86);
       await new Promise(resolve => setTimeout(resolve, 0));
