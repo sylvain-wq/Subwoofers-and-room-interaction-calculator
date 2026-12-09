@@ -20,7 +20,7 @@ The enlarged **English / Français** button is at least 156 × 48 pixels. It sta
 
 ## Support the project
 
-The header's **Buy me a tea · PayPal** link opens PayPal in a new tab for an optional, one-time donation in **CAD**, with no preset amount or subscription. PayPal handles checkout; the application does not collect payment details, load a payment SDK, or make a payment automatically. The link and invitation follow the French/English language toggle.
+The header's **Buy me a tea · PayPal** button opens the owner's PayPal.Me link in a new tab for an optional, one-time contribution, with no preset amount or subscription. The interface suggests **CAD**, but the amount and currency are selected on PayPal, not forced by the link. PayPal handles checkout; the application does not collect payment details, load a payment SDK, or make a payment automatically. The link and invitation follow the French/English language toggle.
 
 ## Repository and web publishing
 

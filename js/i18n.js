@@ -10,7 +10,7 @@
     "faire attention à la souris, elle parle !": "Watch out for the mouse, she talks!",
     "Vous aimez et utilisez l'application ?": "Enjoy using this app?",
     "Offrez-moi un thé · PayPal": "Buy me a tea · PayPal",
-    "Don libre en CAD": "Any amount in CAD",
+    "Montant libre · devise conseillée : CAD": "Any amount · suggested currency: CAD",
     "Faire un don unique avec PayPal (nouvel onglet)": "Make a one-time donation with PayPal (opens a new tab)",
     "Sélectionner": "Select",
     "+ Créer un sub": "+ Create subwoofer",

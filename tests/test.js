@@ -1231,17 +1231,14 @@
       await testAsync('langue : interface et messages dynamiques sans modifier le projet ou les saisies', async () => {
         const before = await savedProject(), label = el('mic-x-unit').getAttribute('aria-label');
         const donation = el('donate'), donationURL = new URL(donation.href);
-        assert(donationURL.origin === 'https://www.paypal.com' && donationURL.pathname === '/donate/'
-          && donationURL.searchParams.get('business') === 'sylvain@sylvainpaquette.com'
-          && donationURL.searchParams.get('currency_code') === 'CAD'
-          && donationURL.searchParams.get('no_recurring') === '1' && !donationURL.searchParams.has('amount'), 'destination, devise ou don libre unique incorrect');
+        assert(donationURL.href === 'https://paypal.me/sylvainpaquetteQC', 'lien PayPal.Me incorrect ou montant imposé');
         assert(donation.target === '_blank' && donation.relList.contains('noopener') && donation.relList.contains('noreferrer'), 'don ouvrant hors du nouvel onglet isolé');
         const tick = () => new Promise(resolve => setTimeout(resolve, 0));
         try {
           el('language-toggle').click();
           assert(doc.documentElement.lang === 'en' && doc.title === 'Subwoofer Placement in a Room', 'langue ou titre anglais absent');
           assert(el('edit-room').textContent === 'Edit' && el('mic-title').textContent === 'Measurement microphone' && el('view-top').textContent === 'Ceiling', 'interface partiellement traduite');
-          assert(donation.querySelector('span').textContent === 'Buy me a tea · PayPal' && el('donation-info').textContent === 'Any amount in CAD'
+          assert(donation.querySelector('span').textContent === 'Buy me a tea · PayPal' && el('donation-info').textContent === 'Any amount · suggested currency: CAD'
             && donation.title === 'Make a one-time donation with PayPal (opens a new tab)' && donation.href === donationURL.href, 'don non traduit ou destination modifiée');
           assert(el('driver-preset').value === 'Flat baseline (0 dB)' && /Unit/.test(el('mic-x-unit').getAttribute('aria-label')), 'valeur descriptive ou accessibilité non traduite');
           assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'traduction modifiant le projet');
@@ -1255,7 +1252,7 @@
           el('language-toggle').click();
           assert(doc.documentElement.lang === 'fr' && el('room-dialog').open && el('room-x').value === '50', 'changement de langue perdant la saisie ou fermant la fenêtre');
           assert(/valeur hors limites/.test(el('error').textContent) && el('edit-room').textContent === 'Modifier', 'retour au français non fidèle');
-          assert(donation.querySelector('span').textContent === 'Offrez-moi un thé · PayPal' && el('donation-info').textContent === 'Don libre en CAD'
+          assert(donation.querySelector('span').textContent === 'Offrez-moi un thé · PayPal' && el('donation-info').textContent === 'Montant libre · devise conseillée : CAD'
             && donation.href === donationURL.href, 'retour au français du don non fidèle');
           el('room-cancel').click();
           assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'aller-retour de langue modifiant le projet');
