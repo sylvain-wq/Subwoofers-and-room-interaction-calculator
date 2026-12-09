@@ -23,6 +23,12 @@
     number(s.frequency, 15, 100, 'Fréquence');
     if (!Number.isInteger(s.frequency)) throw new Error('La fréquence doit être un nombre entier de Hz.');
     length(s.slice, 0, r.z, 'Hauteur de carte', 'slice');
+    if (s.microphone !== undefined) {
+      const m = s.microphone;
+      if (!m || typeof m.enabled !== 'boolean') throw new Error('Microphone : état activé/désactivé invalide.');
+      length(m.x, 0, 15, 'Microphone, X', 'mic-x'); length(m.y, 0, 15, 'Microphone, Y', 'mic-y'); length(m.z, 0, 8, 'Microphone, hauteur', 'mic-z');
+      if (m.enabled && !RoomShape.inside(RoomShape.normalize(r), m.x, m.y, m.z)) throw new Error('Microphone : le point de mesure doit rester dans la pièce, sous le toit et hors du retrait du L.');
+    }
     if (s.boxes.length > 8) throw new Error('Le projet peut contenir de 0 à 8 caissons.');
     s.boxes.forEach((b, i) => {
       const name = 'S' + (i + 1);
@@ -68,7 +74,7 @@
     return [re * Math.cos(phase) - im * Math.sin(phase), re * Math.sin(phase) + im * Math.cos(phase)];
   }
 
-  function calculateGrid(s, nx, ny, heights) {
+  function calculateGrid(s, nx, ny, heights, point) {
     const room = s.room, f = s.frequency, k = 2 * Math.PI * f / SPEED;
     const limit = 2 * Math.PI * CUTOFF / SPEED;
     const fields = Array.from({ length: nx * ny * heights.length }, () => [0, 0]);
@@ -95,8 +101,8 @@
           }
           const factor = norm / den;
           const re = (sr * a + si * b) * factor, im = (si * a - sr * b) * factor;
-          const xs = Array.from({ length: nx }, (_, i) => Math.cos(kx * (i + .5) * room.x / nx));
-          const ys = Array.from({ length: ny }, (_, i) => Math.cos(ky * (i + .5) * room.y / ny));
+          const xs = Array.from({ length: nx }, (_, i) => Math.cos(kx * (point ? point.x : (i + .5) * room.x / nx)));
+          const ys = Array.from({ length: ny }, (_, i) => Math.cos(ky * (point ? point.y : (i + .5) * room.y / ny)));
           for (let layer = 0; layer < heights.length; layer++) {
             const zs = Math.cos(kz * heights[layer]);
             for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -107,6 +113,7 @@
         }
       }
     }
+    if (point) return { re: fields[0][0], im: fields[0][1] };
     const power = fields.map(v => v[0] * v[0] + v[1] * v[1]);
     const max = Math.max(...power);
     if (!Number.isFinite(max) || max < 1e-30) throw new Error('Champ nul ou indéterminé : vérifiez les niveaux et les polarités des sources.');
@@ -124,5 +131,27 @@
     if (RoomShape.irregular(s.room)) return NumericalAcoustics.calculate(s, true, cancelled);
     return calculateGrid(s, 20, 16, Array.from({ length: 12 }, (_, i) => (i + .5) * s.room.z / 12));
   }
-  root.Acoustics = { validate, response, calculate, calculateVolume };
+  function pressure(s, point, cancelled = () => false) {
+    validate(s);
+    if (!point || !['x', 'y', 'z'].every(key => typeof point[key] === 'number' && Number.isFinite(point[key]))
+      || !RoomShape.inside(RoomShape.normalize(s.room), point.x, point.y, point.z)) throw new Error('Microphone : position de mesure hors de la pièce.');
+    if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour mesurer une réponse.');
+    if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+    return RoomShape.irregular(s.room) ? NumericalAcoustics.calculate(s, false, cancelled, point) : calculateGrid(s, 1, 1, [point.z], point);
+  }
+  async function measureResponse(s, point, cancelled = () => false, progress = () => {}) {
+    const samples = [];
+    for (let frequency = 15; frequency <= 100; frequency++) {
+      if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+      const p = await pressure({ ...s, frequency }, point, cancelled);
+      samples.push({ frequency, power: p.re * p.re + p.im * p.im });
+      progress(samples.length, 86);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+    const maximum = Math.max(...samples.map(p => p.power));
+    if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul au microphone : vérifiez les niveaux et les polarités des subs.');
+    return samples.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / maximum, 1e-12)) }));
+  }
+  root.Acoustics = { validate, response, calculate, calculateVolume, pressure, measureResponse };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -93,7 +93,7 @@
     if (seen.size !== cells.length) throw new Error('La grille sépare la pièce en plusieurs volumes. Élargissez ses branches.');
     return { nx, ny, nz, dx, dy, dz, indices, cells, neighbors, weights };
   }
-  async function calculate(state, volume, cancelled = () => false) {
+  async function calculate(state, volume, cancelled = () => false, point) {
     const r = state.room, mesh = grid(r), { nx, ny, nz, dx, dy, dz, indices, cells, neighbors, weights } = mesh;
     const wave = (2 * Math.PI * state.frequency / 343) ** 2, damping = wave / r.q;
     const diagonal = cells.map((_, i) => weights.reduce((sum, w, n) => sum + (neighbors[i * 6 + n] >= 0 ? w : 0), -wave));
@@ -120,7 +120,7 @@
         if (index >= 0 && weight > 0) found.push([index, weight]);
       }
       const sum = found.reduce((s, entry) => s + entry[1], 0);
-      if (!sum) throw new Error('Source ou coupe non résolue par la grille : éloignez-la du toit ou élargissez la branche.');
+      if (!sum) throw new Error('Source, microphone ou coupe non résolu par la grille : éloignez le point du toit ou élargissez la branche.');
       return found.map(([i, w]) => [i, w / sum]);
     }
     const source = new Float64Array(cells.length * 2); let sourceScale = 0;
@@ -133,6 +133,13 @@
       if (norm(source) <= sourceScale * 1e-12) throw new Error('Champ nul : les sources se compensent sur la grille. Vérifiez positions et polarités.');
     });
     const solution = await solve(multiply, source, cancelled);
+    if (point) {
+      let re = 0, im = 0;
+      for (const [index, w] of interpolation(point.x, point.y, point.z)) {
+        re += solution.x[2 * index] * w; im += solution.x[2 * index + 1] * w;
+      }
+      return { re: re / (dx * dy * dz), im: im / (dx * dy * dz), residual: solution.residual };
+    }
     const heights = volume ? Array.from({ length: nz }, (_, k) => (k + .5) * dz) : [state.slice];
     const values = [];
     for (let k = 0; k < heights.length; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {

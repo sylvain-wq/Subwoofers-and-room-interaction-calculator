@@ -6,6 +6,12 @@
     emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }],
     driver: { fc: 35, q: .71, gain: 0, delay: 0, invert: false, response: SubResponse.flat() } });
   let state = { version: 2, room: RoomShape.normalize({ x: 12 * .3048, y: 15 * .3048, z: 8 * .3048, q: 20 }), frequency: 50, slice: 1.2, boxes: [defaultBox()] };
+  function defaultMicrophone(room) {
+    const x = room.shape === 'l' ? (room.x - room.notchX) / 2 : room.x / 2;
+    return { enabled: false, x, y: room.y / 2, z: Math.min(1.2, RoomShape.ceiling(room, x)) };
+  }
+  state.microphone = defaultMicrophone(state.room);
+  let micHit = null, measuredCurve = null, measurementKey = '', measurementRequest = 0, measurementTimer = null;
   let selected = 0, emitterSelected = 0, yaw = -.55, map = null, timer = null, drag = null, hitFaces = [], system = 'metric';
   const defaultElevation = Math.atan2(.42, .86), projectionLength = Math.hypot(.42, .86);
   let elevation = defaultElevation, zoom = 1, pan = [0, 0], sceneSelected = true, calculation = 0;
@@ -13,12 +19,13 @@
   const fields = {
     'room-x': ['room', 'x'], 'room-y': ['room', 'y'], 'room-z': ['room', 'z'], 'room-q': ['room', 'q'],
     'room-notch-x': ['room', 'notchX'], 'room-notch-y': ['room', 'notchY'], 'room-eave': ['room', 'eaveZ'],
+    'mic-x': ['microphone', 'x'], 'mic-y': ['microphone', 'y'], 'mic-z': ['microphone', 'z'],
     'box-w': ['box', 'w'], 'box-d': ['box', 'd'], 'box-h': ['box', 'h'],
     'box-x': ['box', 'x'], 'box-y': ['box', 'y'], 'box-z': ['box', 'z'], 'box-angle': ['box', 'angle'],
     'driver-x': ['emitter', 'x'], 'driver-z': ['emitter', 'z'], 'driver-fc': ['driver', 'fc'], 'driver-q': ['driver', 'q'],
     'driver-gain': ['driver', 'gain'], 'driver-delay': ['driver', 'delay'], 'driver-invert': ['driver', 'invert']
   };
-  const lengthIds = ['room-x', 'room-y', 'room-z', 'room-notch-x', 'room-notch-y', 'room-eave', 'box-w', 'box-d', 'box-h', 'box-x', 'box-y', 'box-z', 'driver-x', 'driver-z', 'slice'];
+  const lengthIds = ['room-x', 'room-y', 'room-z', 'room-notch-x', 'room-notch-y', 'room-eave', 'mic-x', 'mic-y', 'mic-z', 'box-w', 'box-d', 'box-h', 'box-x', 'box-y', 'box-z', 'driver-x', 'driver-z', 'slice'];
   const lengthBounds = Object.fromEntries(lengthIds.map(id => [id, { min: $(id).min, max: $(id).max }]));
   const units = {
     mm: { factor: 1000, label: 'mm', name: 'millimètres' },
@@ -139,13 +146,14 @@
     else emitterSelected = Math.min(emitterSelected, box.emitters.length - 1);
     const emitter = box ? box.emitters[emitterSelected] : null;
     for (const [id, [group, key]] of Object.entries(fields)) {
-      if (group !== 'room' && !box) { $(id).value = ''; continue; }
-      const element = $(id), value = (group === 'room' ? state.room : group === 'box' ? box : group === 'emitter' ? emitter : box.driver)[key];
+      if (group !== 'room' && group !== 'microphone' && !box) { $(id).value = ''; continue; }
+      const element = $(id), value = (group === 'room' ? state.room : group === 'microphone' ? state.microphone : group === 'box' ? box : group === 'emitter' ? emitter : box.driver)[key];
       if (element.type === 'checkbox') element.checked = value;
       else if (lengthIds.includes(id)) writeLength(id, value);
       else element.value = value;
     }
     $('frequency').value = state.frequency; $('frequency-value').textContent = state.frequency + ' Hz';
+    $('mic-enabled').checked = state.microphone.enabled;
     writeLength('slice', state.slice); $('slice').max = displayLength(state.room.z, 'slice');
     const select = $('box-select');
     select.replaceChildren();
@@ -174,6 +182,10 @@
     $('eave-control').hidden = $('room-roof').value !== 'gable';
   }
   function updatePlacement() {
+    const m = state.microphone;
+    $('mic-height').max = RoomShape.ceiling(state.room, m.x);
+    $('mic-height').value = m.z;
+    $('mic-height-value').textContent = formatLength(m.z, 'mic-z');
     const b = state.boxes[selected], locked = !b || Assemblies.locked(state.boxes, selected), heights = b ? Assemblies.heights(state.boxes, selected, state.room) : null;
     $('sub-placement').hidden = !sceneSelected || locked;
     $('sub-movement-tools').disabled = !sceneSelected || locked;
@@ -195,8 +207,8 @@
   function readForm() {
     const next = clone(state), box = next.boxes[selected];
     for (const [id, [group, key]] of Object.entries(fields)) {
-      if (group !== 'room' && !box) continue;
-      const element = $(id), target = group === 'room' ? next.room : group === 'box' ? box : group === 'emitter' ? box.emitters[emitterSelected] : box.driver;
+      if (group !== 'room' && group !== 'microphone' && !box) continue;
+      const element = $(id), target = group === 'room' ? next.room : group === 'microphone' ? next.microphone : group === 'box' ? box : group === 'emitter' ? box.emitters[emitterSelected] : box.driver;
       target[key] = element.type === 'checkbox' ? element.checked : lengthIds.includes(id) ? readLength(id, target[key]) : element.valueAsNumber;
     }
     if (box) {
@@ -204,6 +216,7 @@
       box.emitters[emitterSelected].face = $('emitter-face').value;
     }
     next.frequency = $('frequency').valueAsNumber;
+    next.microphone.enabled = $('mic-enabled').checked;
     next.slice = readLength('slice', next.slice);
     next.room.shape = $('room-shape').value; next.room.roof = $('room-roof').value;
     const previous = state.boxes[selected], grouped = box && Assemblies.members(state.boxes, selected).length > 1;
@@ -232,6 +245,7 @@
     clearTimeout(timer);
     const request = ++calculation;
     map = null;
+    scheduleMeasurement();
     $('calculation-status').textContent = state.boxes.length ? 'Calcul en cours…' : 'Pièce vide : créez un subwoofer pour afficher la carte sonore.';
     draw();
     if (!state.boxes.length) return;
@@ -270,6 +284,63 @@
       },
       depth(x, y, z = 0) { return Math.cos(elevation) * (s * (x - r.x / 2) + c * (y - r.y / 2)) + Math.sin(elevation) * z; }
     };
+  }
+  function drawMicrophoneCurve() {
+    const plot = $('mic-plot'), g = plot.getContext('2d'), x = f => 65 + Math.log(f / 15) / Math.log(100 / 15) * 905;
+    const y = db => 25 - Math.max(-60, db) / 60 * 210;
+    g.clearRect(0, 0, plot.width, plot.height); g.font = '14px Arial';
+    for (let db = -60; db <= 0; db += 10) {
+      g.strokeStyle = '#303930'; g.beginPath(); g.moveTo(65, y(db)); g.lineTo(970, y(db)); g.stroke();
+      g.fillStyle = '#a7ada5'; g.fillText(db + ' dB', 8, y(db) + 5);
+    }
+    for (const f of [15, 20, 30, 40, 50, 60, 80, 100]) {
+      g.strokeStyle = '#263026'; g.beginPath(); g.moveTo(x(f), 25); g.lineTo(x(f), 235); g.stroke();
+      g.fillStyle = '#a7ada5'; g.fillText(f + ' Hz', x(f) - 16, 260);
+    }
+    if (measuredCurve) {
+      g.strokeStyle = '#63d7f0'; g.lineWidth = 2; g.beginPath();
+      measuredCurve.forEach((p, i) => i ? g.lineTo(x(p.frequency), y(p.db)) : g.moveTo(x(p.frequency), y(p.db)));
+      g.stroke();
+    }
+    g.strokeStyle = '#a5cf2d'; g.lineWidth = 1; g.setLineDash([5, 5]);
+    g.beginPath(); g.moveTo(x(state.frequency), 25); g.lineTo(x(state.frequency), 235); g.stroke(); g.setLineDash([]);
+  }
+  function scheduleMeasurement() {
+    const key = JSON.stringify([state.room, state.boxes, state.microphone]);
+    if (key === measurementKey) { drawMicrophoneCurve(); return; }
+    measurementKey = key; clearTimeout(measurementTimer);
+    const request = ++measurementRequest;
+    measuredCurve = null; $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
+    if (!state.microphone.enabled) { $('mic-status').textContent = 'Microphone désactivé.'; return; }
+    if (!state.boxes.length) { $('mic-status').textContent = 'Ajoutez un subwoofer pour mesurer une réponse.'; return; }
+    $('mic-status').textContent = 'Mesure en cours : 0 / 86 fréquences…';
+    const snapshot = clone(state), cancelled = () => request !== measurementRequest;
+    measurementTimer = setTimeout(async () => {
+      try {
+        const curve = await Acoustics.measureResponse(snapshot, snapshot.microphone, cancelled, (done, total) => {
+          if (!cancelled()) $('mic-status').textContent = 'Mesure en cours : ' + done + ' / ' + total + ' fréquences…';
+        });
+        if (cancelled()) return;
+        measuredCurve = curve;
+        $('mic-status').textContent = '86 points · pas 1 Hz · maximum de la courbe = 0 dB · ' + (RoomShape.irregular(snapshot.room) ? 'volumes finis 3D' : 'modèle modal');
+      } catch (error) {
+        if (cancelled()) return;
+        measuredCurve = null; $('mic-status').textContent = 'Mesure impossible : ' + error.message;
+      }
+      drawMicrophoneCurve();
+    }, 200);
+  }
+  function constrainMicrophone(start, target) {
+    const at = f => ({ ...start, x: start.x + (target.x - start.x) * f, y: start.y + (target.y - start.y) * f, z: start.z + (target.z - start.z) * f });
+    const valid = f => { const p = at(f); return RoomShape.inside(state.room, p.x, p.y, p.z); };
+    const steps = Math.max(1, Math.ceil(Math.hypot(target.x - start.x, target.y - start.y, target.z - start.z) / .02));
+    for (let step = 1; step <= steps; step++) {
+      if (valid(step / steps)) continue;
+      let low = (step - 1) / steps, high = step / steps;
+      for (let i = 0; i < 28; i++) { const mid = (low + high) / 2; if (valid(mid)) low = mid; else high = mid; }
+      return at(low);
+    }
+    return target;
   }
   function polygon(points, fill, stroke) {
     ctx.beginPath(); ctx.moveTo(points[0][0], points[0][1]);
@@ -332,6 +403,7 @@
   }
   function draw() {
     const r = state.room, p = projection(), pt = (x, y, z) => p.point(x, y, z);
+    $('cube-faces').style.transform = 'rotateX(' + -elevation * 180 / Math.PI + 'deg) rotateY(' + yaw * 180 / Math.PI + 'deg)';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.lineWidth = 1;
     hitFaces = [];
@@ -417,6 +489,14 @@
     ctx.fillText('0', origin[0] + 5, origin[1] + 18);
     ctx.fillText('X', xEnd[0] + 5, xEnd[1] + 18); ctx.fillText('Y', yEnd[0] + 5, yEnd[1] + 18); ctx.fillText('Z', zEnd[0] + 5, zEnd[1] - 8);
     drawRotationGuide(p);
+    micHit = null;
+    if (state.microphone.enabled) {
+      const m = state.microphone, capsule = pt(m.x, m.y, m.z), base = pt(m.x, m.y, 0);
+      ctx.lineWidth = 3; line(base, capsule, '#63d7f0');
+      ctx.fillStyle = '#63d7f0'; ctx.strokeStyle = '#15272e'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(capsule[0], capsule[1], 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.font = 'bold 14px Arial'; ctx.fillText('MIC', capsule[0] + 13, capsule[1] - 8); micHit = capsule;
+    }
     updatePlacement();
     $('selection-status').textContent = sceneSelected
       ? 'S' + (selected + 1) + (state.boxes[selected].arrayId ? ' · Array A' + state.boxes[selected].arrayId + ' (' + Assemblies.members(state.boxes, selected).length + ' subs)' : '') + (Assemblies.locked(state.boxes, selected) ? ' · verrouillé en place' : ' · déplaçable') + ' · hauteur du fond : ' + formatLength(state.boxes[selected].z, 'box-z') + ' · rotation : ' + state.boxes[selected].angle + '°'
@@ -446,6 +526,12 @@
     updatePlacement();
     pendingSubClick = event.button === 0 && hit ? { start: pos, index: hit.i } : null;
     let tool = event.button === 1 ? 'pan' : event.ctrlKey ? 'view' : document.querySelector('input[name="placement-tool"]:checked').value;
+    if (event.button === 0 && !event.ctrlKey && tool !== 'pan' && micHit && Math.hypot(pos[0] - micHit[0], pos[1] - micHit[1]) <= 15) {
+      if (tool === 'raise' && Math.abs(projection().height) < .05) { showError('Microphone : passez en vue Face, Gauche, Droite ou Perspective pour régler la hauteur à la souris.'); return; }
+      sceneSelected = false; pendingSubClick = null;
+      drag = { start: pos, tool: 'microphone', microphone: clone(state.microphone), vertical: tool === 'raise' || Math.abs(Math.sin(elevation)) < .02, heightOnly: tool === 'raise' };
+      fillSceneList(); draw(); canvas.setPointerCapture(event.pointerId); return;
+    }
     if (tool === 'pan') {
       if (!hit && event.button === 0) { sceneSelected = false; fillSceneList(); draw(); }
       event.preventDefault();
@@ -477,10 +563,22 @@
     if (!drag) return;
     const dx = pos[0] - drag.start[0], dy = pos[1] - drag.start[1];
     if (drag.tool === 'pan') { pan = [drag.pan[0] + dx, drag.pan[1] + dy]; draw(); return; }
+    if (drag.microphone) {
+      const next = clone(drag.microphone), p = projection(), delta = p.delta(dx, dy);
+      if (drag.vertical) { if (!drag.heightOnly) { next.x += delta[0]; next.y += delta[1]; } next.z -= dy / (p.scale * p.height); }
+      else { next.x += delta[0]; next.y += delta[1]; }
+      const placed = constrainMicrophone(drag.microphone, next);
+      try {
+        Acoustics.validate({ ...state, microphone: placed }, formatLength);
+        state.microphone = placed; showError(''); fill(); schedule();
+      } catch (error) { showError(error.message); }
+      return;
+    }
     if (!drag.box) {
       if (!event.ctrlKey) { drag = null; return; }
       yaw = drag.yaw + dx / 250;
       elevation = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, drag.elevation - dy / 250));
+      drag.start = pos; drag.yaw = yaw; drag.elevation = elevation;
       draw(); return;
     }
     const delta = projection().delta(dx, dy), b = clone(drag.box), r = state.room;
@@ -495,7 +593,7 @@
     }
     else if (drag.tool === 'raise') {
       const p = projection();
-      if (Math.abs(p.height) < .05) { showError('Passez en vue Face, Côté ou Perspective pour régler la hauteur à la souris.'); return; }
+      if (Math.abs(p.height) < .05) { showError('Passez en vue Face, Gauche, Droite ou Perspective pour régler la hauteur à la souris.'); return; }
       b.z = Math.max(0, Math.min(r.z - b.h, Math.round((drag.box.z - dy / (p.scale * p.height)) * 1000) / 1000));
     } else {
       b.x = Math.round((drag.box.x + delta[0]) * 1000) / 1000;
@@ -575,6 +673,11 @@
     $('box-z').value = displayLength(height, 'box-z');
     commit();
   });
+  $('mic-enabled').addEventListener('change', () => { if (!commit()) $('mic-enabled').checked = state.microphone.enabled; });
+  $('mic-height').addEventListener('input', () => {
+    $('mic-z').value = displayLength($('mic-height').valueAsNumber, 'mic-z');
+    if (!commit()) updatePlacement();
+  });
   function changeZoom(factor) {
     drag = null; zoom = Math.max(.35, Math.min(5, zoom * factor)); draw();
   }
@@ -584,9 +687,13 @@
   canvas.addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault(); });
   $('zoom-in').addEventListener('click', () => changeZoom(1.2));
   $('zoom-out').addEventListener('click', () => changeZoom(1 / 1.2));
-  const views = { iso: [-.55, defaultElevation], top: [0, Math.PI / 2], front: [0, 0], side: [Math.PI / 2, 0] };
-  for (const [name, angles] of Object.entries(views)) $('view-' + name).addEventListener('click', () => {
-    drag = null; [yaw, elevation] = angles; pan = [0, 0]; showError(''); draw();
+  const views = { iso: [-.55, defaultElevation], top: [0, Math.PI / 2], front: [0, 0],
+    back: [Math.PI, 0], right: [-Math.PI / 2, 0], left: [Math.PI / 2, 0], bottom: [0, -Math.PI / 2] };
+  document.querySelectorAll('[data-view]').forEach(button => button.addEventListener('click', () => {
+    drag = null; [yaw, elevation] = views[button.dataset.view]; pan = [0, 0]; showError(''); draw();
+  }));
+  for (const [id, direction] of [['cube-turn-left', -1], ['cube-turn-right', 1]]) $(id).addEventListener('click', () => {
+    drag = null; yaw += direction * Math.PI / 4; draw();
   });
   $('view-reset').addEventListener('click', () => {
     drag = null; yaw = -.55; elevation = defaultElevation; zoom = 1; pan = [0, 0]; showError(''); draw();
@@ -674,6 +781,7 @@
       if (next.version !== 1 && next.version !== 2) throw new Error('Version de projet non prise en charge.');
       Acoustics.validate(next, formatLength);
       next.room = RoomShape.normalize(next.room);
+      if (!next.microphone) next.microphone = defaultMicrophone(next.room);
       next.boxes.forEach(box => {
         box.angle = RoomGeometry.angle(box);
         box.emitters = RoomGeometry.emitters(box);

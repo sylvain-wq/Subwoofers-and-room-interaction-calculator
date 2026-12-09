@@ -53,11 +53,26 @@ small { display: block; font-size: .78rem; }
 .sub-placement .placement-tools { border: 0; padding: 0; min-width: 0; }
 .sub-placement .buttons { margin: 10px 0; }
 .sub-placement .buttons button { width: 100%; }
-.sub-lock-actions { position: absolute; top: 12px; right: 12px; display: grid; gap: 8px; max-width: calc(100% - 24px); padding: 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 16px #0008; }
+.sub-lock-actions { position: absolute; bottom: 12px; left: 12px; display: grid; gap: 8px; max-width: calc(100% - 24px); padding: 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 16px #0008; }
+.view-cube { position: absolute; top: 10px; right: 10px; display: grid; grid-template-columns: 24px 80px 24px; align-items: center; padding: 4px; background: #111312dd; border: 1px solid var(--border); border-radius: 6px; }
+.cube-space { height: 85px; display: grid; place-items: center; perspective: 240px; }
+.cube-faces { position: relative; width: 48px; height: 48px; transform-style: preserve-3d; }
+.cube-face { position: absolute; inset: 0; width: 48px; height: 48px; padding: 0; font-size: 9px; color: #172019; background: #d3ddce; border: 1px solid #71846b; border-radius: 0; backface-visibility: hidden; }
+.cube-face:hover { background: var(--accent); }
+.cube-front { transform: translateZ(24px); }
+.cube-back { transform: rotateY(180deg) translateZ(24px); }
+.cube-right { transform: rotateY(90deg) translateZ(24px); }
+.cube-left { transform: rotateY(-90deg) translateZ(24px); }
+.cube-top { transform: rotateX(90deg) translateZ(24px); }
+.cube-bottom { transform: rotateX(-90deg) translateZ(24px); }
+.cube-arrow { padding: 4px 0; font-size: 18px; }
+.cube-home { grid-column: 1 / -1; padding: 3px; font-size: 10px; }
 #room-dialog, #sub-dialog { width: min(660px, 96vw); }
 #response-dialog { width: min(1000px, 96vw); }
 #response-dialog h3 { margin-top: 20px; }
 #response-plot { border: 1px solid var(--border); border-radius: 6px; cursor: crosshair; }
+.mic-response { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+#mic-plot { background: #0b0e0d; border: 1px solid var(--border); border-radius: 6px; cursor: default; }
 .response-table-wrap { overflow-x: auto; margin: 12px 0; }
 .response-table { width: 100%; border-collapse: collapse; min-width: 500px; }
 .response-table th, .response-table td { padding: 6px; text-align: left; border-bottom: 1px solid var(--border); }

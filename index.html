@@ -34,6 +34,18 @@
         <div class="section-title"><h3>Subwoofers</h3><button type="button" id="add">+ Créer un sub</button></div>
         <div id="sub-list" class="sub-list" aria-label="Liste des subwoofers"></div>
       </section>
+      <section aria-labelledby="mic-title">
+        <h3 id="mic-title">Microphone de mesure</h3>
+        <label class="check"><input id="mic-enabled" type="checkbox"> Micro omnidirectionnel activé</label>
+        <div class="fields two">
+          <label>Position micro X<input id="mic-x" type="number" min="0" max="15" step="any"></label>
+          <label>Position micro Y<input id="mic-y" type="number" min="0" max="15" step="any"></label>
+        </div>
+        <label>Hauteur de la capsule<input id="mic-z" type="number" min="0" max="8" step="any"></label>
+        <label for="mic-height">Régler la hauteur du micro <output id="mic-height-value"></output></label>
+        <input id="mic-height" type="range" min="0" step="0.001" value="1.2">
+        <small>Un seul micro. Glissez sa capsule bleue dans la vue pour le placer ; réglez sa hauteur ici. Désactivé, il est masqué et sa courbe n'est plus calculée.</small>
+      </section>
       <dialog id="room-dialog" aria-labelledby="room-dialog-title">
         <h2 id="room-dialog-title">Modifier la pièce</h2>
         <div class="config-error error" role="alert" hidden></div>
@@ -121,10 +133,6 @@
             <label><input type="radio" name="placement-tool" value="pan"> Panoramique</label>
           </fieldset>
           <div class="camera-tools" aria-label="Navigation dans la pièce">
-            <button type="button" class="secondary" id="view-iso">Perspective</button>
-            <button type="button" class="secondary" id="view-top">Dessus</button>
-            <button type="button" class="secondary" id="view-front">Face</button>
-            <button type="button" class="secondary" id="view-side">Côté</button>
             <button type="button" class="secondary" id="zoom-in" aria-label="Zoom avant">Zoom +</button>
             <button type="button" class="secondary" id="zoom-out" aria-label="Zoom arrière">Zoom −</button>
             <button type="button" class="secondary" id="view-reset">Recentrer</button>
@@ -149,6 +157,19 @@
         </div>
         <div class="canvas-wrap">
           <canvas id="scene" width="1000" height="700" tabindex="0" aria-label="Vue 3D de la pièce et carte sonore"></canvas>
+          <div class="view-cube" role="group" aria-label="Cube d'orientation : vues rapides">
+            <button type="button" id="cube-turn-left" class="cube-arrow secondary" aria-label="Tourner la vue de 45 degrés à gauche">↶</button>
+            <div class="cube-space"><div id="cube-faces" class="cube-faces">
+              <button type="button" id="view-front" class="cube-face cube-front" data-view="front" aria-label="Cube : vue de face">Face</button>
+              <button type="button" class="cube-face cube-back" data-view="back" aria-label="Cube : vue arrière">Arrière</button>
+              <button type="button" class="cube-face cube-right" data-view="right" aria-label="Cube : vue de droite">Droite</button>
+              <button type="button" id="view-side" class="cube-face cube-left" data-view="left" aria-label="Cube : vue de gauche">Gauche</button>
+              <button type="button" id="view-top" class="cube-face cube-top" data-view="top" aria-label="Cube : vue Plafond">Plafond</button>
+              <button type="button" class="cube-face cube-bottom" data-view="bottom" aria-label="Cube : vue Plancher">Plancher</button>
+            </div></div>
+            <button type="button" id="cube-turn-right" class="cube-arrow secondary" aria-label="Tourner la vue de 45 degrés à droite">↷</button>
+            <button type="button" id="view-iso" class="cube-home secondary" data-view="iso" aria-label="Cube : revenir en perspective">Perspective</button>
+          </div>
           <div id="sub-lock-actions" class="sub-lock-actions" role="group" aria-labelledby="sub-lock-title" hidden>
             <strong id="sub-lock-title"></strong>
             <button type="button" id="lock-sub" class="secondary" aria-pressed="false">Verrouiller en place</button>
@@ -157,11 +178,18 @@
         </div>
       </div>
       <p id="selection-status" class="status"></p>
-      <p class="canvas-help">Sub sélectionné et déverrouillé : flèches du clavier pour déplacer de 1 cm (Maj : 10 cm), selon la vue. Face, Côté ou outil Monter / descendre : ↑ / ↓ règlent la hauteur. Suppr / Del supprime le sub sélectionné, même le dernier ; cliquer dans le vide désactive ces raccourcis.</p>
-      <p class="canvas-help">Cliquez sur un sub pour choisir Verrouiller ou Déverrouiller. Les outils de positionnement à gauche ne sont visibles que pour un sub sélectionné et déverrouillé. Double-cliquez sur ce sub pour tourner par crans de 15°. Maintenez Ctrl pendant le glissement pour tourner la vue, même depuis un sub ; sans Ctrl la vue reste fixe. Molette : zoom ; bouton central : panoramique. Pour monter un sub à la souris, utilisez Face, Côté ou Perspective.</p>
+      <small>Cube en haut à droite : cliquez sur une face pour l'aligner, sur une flèche pour pivoter de 45°, ou sur Perspective pour revenir à la vue oblique.</small>
+      <p class="canvas-help">Sub sélectionné et déverrouillé : flèches du clavier pour déplacer de 1 cm (Maj : 10 cm), selon la vue. Face, Gauche, Droite ou outil Monter / descendre : ↑ / ↓ règlent la hauteur. Suppr / Del supprime le sub sélectionné, même le dernier ; cliquer dans le vide désactive ces raccourcis.</p>
+      <p class="canvas-help">Cliquez sur un sub pour choisir Verrouiller ou Déverrouiller. Les outils de positionnement à gauche ne sont visibles que pour un sub sélectionné et déverrouillé. Double-cliquez sur ce sub pour tourner par crans de 15°. Maintenez Ctrl pendant le glissement pour tourner la vue, même depuis un sub ; sans Ctrl la vue reste fixe. Molette : zoom ; bouton central : panoramique. Pour monter un sub à la souris, utilisez Face, Gauche, Droite ou Perspective.</p>
       <div class="legend"><span>Creux ≤ −30 dB</span><div class="gradient"></div><span>Maximum 0 dB</span></div>
       <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
       <p id="calculation-status" class="status" role="status" aria-live="polite"></p>
+      <section id="mic-response" class="mic-response" aria-labelledby="mic-response-title" hidden>
+        <h3 id="mic-response-title">Réponse au microphone · 15–100 Hz</h3>
+        <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
+        <p id="mic-status" class="status" role="status" aria-live="polite"></p>
+        <small>Pression omnidirectionnelle au point de la capsule, somme de tous les subs. Référence unique : maximum de cette courbe = 0 dB (pas de SPL absolu). Pas de 1 Hz, sans lissage ; affichage limité à −60 dB. En pièce en L ou à toit incliné, le balayage numérique peut être long ; déplacer le micro ou le désactiver annule la mesure en cours.</small>
+      </section>
       <details>
         <summary>Hypothèses et limites du modèle</summary>
         <p>Pièce rectangulaire à plafond plat : somme des modes à parois rigides jusqu'à 160 Hz, avec amortissement Q. Pièce en L et/ou toit à deux pans : résolution numérique 3D de Helmholtz sur une grille de volumes finis, avec parois rigides en escalier et pertes uniformes Q. La résolution, le nombre de cellules et le résidu sont affichés ; un petit résidu ne garantit pas la précision du maillage. Le calcul reste expérimental et qualitatif.</p>

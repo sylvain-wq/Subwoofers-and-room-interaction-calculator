@@ -40,6 +40,31 @@
       assert(rejected, 'calcul sans source présenté comme une carte valide');
     }
   });
+  test('micro : pression ponctuelle complexe cohérente avec le champ et les sources', () => {
+    const s = scene(), map = Acoustics.calculate(s), a = { x: .5 * 4 / 32, y: .5 * 5 / 24, z: s.slice };
+    const b = { x: 16.5 * 4 / 32, y: 12.5 * 5 / 24, z: s.slice };
+    const pa = Acoustics.pressure(s, a), pb = Acoustics.pressure(s, b);
+    assert(map.values[0] > -30 && map.values[12 * 32 + 16] > -30, 'points de comparaison écrêtés');
+    assert(near(20 * Math.log10(Math.hypot(pa.re, pa.im) / Math.hypot(pb.re, pb.im)), map.values[0] - map.values[12 * 32 + 16], 1e-9), 'pression calculée depuis des couleurs normalisées');
+    s.boxes.push(JSON.parse(JSON.stringify(s.boxes[0])));
+    const twice = Acoustics.pressure(s, a);
+    assert(near(twice.re, 2 * pa.re, 1e-10) && near(twice.im, 2 * pa.im, 1e-10), 'somme complexe des subs incorrecte');
+    s.boxes[1].driver.invert = true;
+    const cancelled = Acoustics.pressure(s, a);
+    assert(Math.hypot(cancelled.re, cancelled.im) < 1e-12, 'polarité ignorée au microphone');
+  });
+  test('micro : validation de la capsule, du retrait et du toit', () => {
+    const s = scene(); s.room = RoomShape.normalize({ ...s.room, shape: 'l', notchX: 2, notchY: 2, roof: 'gable', eaveZ: 1.8 });
+    for (const point of [{ x: 3, y: 4, z: 1 }, { x: .1, y: 1, z: 2.5 }, { x: -1, y: 1, z: 1 }]) {
+      s.microphone = { ...point, enabled: true };
+      let failed = false; try { Acoustics.validate(s); } catch (error) { failed = /Microphone/.test(error.message); }
+      assert(failed, 'micro hors pièce accepté');
+    }
+    s.microphone = { enabled: false, x: 3, y: 4, z: 1 }; Acoustics.validate(s);
+    s.microphone.enabled = 'on';
+    let failed = false; try { Acoustics.validate(s); } catch (error) { failed = /Microphone/.test(error.message); }
+    assert(failed, 'état micro invalide accepté');
+  });
   test('réponse plate par défaut : gain, retard et polarité restent appliqués', () => {
     const d = scene().boxes[0].driver; d.response = SubResponse.flat();
     for (const f of [15, 35, 100]) {
@@ -671,6 +696,34 @@
       assert(canvas.toDataURL() === turned, 'vue tournant après relâchement de Ctrl');
       pointer(canvas, 'pointerup', 200, 100); el('view-reset').click();
     });
+    test('navigation : revenir des vues de dessus et dessous sans zone morte', () => {
+      const canvas = el('scene');
+      for (const direction of [-1, 1]) {
+        el('view-reset').click();
+        pointer(canvas, 'pointerdown', 5, 5, { ctrlKey: true });
+        pointer(canvas, 'pointermove', 5, 5 + direction * 2000, { ctrlKey: true });
+        const pole = canvas.toDataURL();
+        pointer(canvas, 'pointermove', 5, 5 + direction * 1990, { ctrlKey: true });
+        assert(canvas.toDataURL() !== pole, 'excès de glissement bloquant la sortie du plan');
+        pointer(canvas, 'pointerup', 5, 5 + direction * 1990);
+      }
+      el('view-top').click();
+      const top = canvas.toDataURL();
+      pointer(canvas, 'pointerdown', 5, 5, { ctrlKey: true }); pointer(canvas, 'pointermove', 5, 15, { ctrlKey: true });
+      assert(canvas.toDataURL() !== top && el('error').hidden, 'vue de dessus exacte impossible à quitter');
+      pointer(canvas, 'pointerup', 5, 15); el('view-reset').click();
+    });
+    test('cube : six faces, pivots et retour en perspective sans déplacer les subs', () => {
+      const canvas = el('scene'), before = ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join();
+      el('view-reset').click(); const perspective = canvas.toDataURL();
+      doc.querySelector('.cube-face[data-view="top"]').click(); const top = canvas.toDataURL();
+      el('view-top').click(); assert(canvas.toDataURL() === top && top !== perspective, 'cube non relié aux vues existantes');
+      for (const face of doc.querySelectorAll('.cube-face')) { face.click(); assert(el('error').hidden, 'vue du cube invalide'); }
+      el('cube-turn-right').click(); const turned = el('cube-faces').style.transform;
+      el('cube-turn-left').click(); assert(el('cube-faces').style.transform !== turned, 'pivots du cube sans effet');
+      doc.querySelector('.cube-home').click();
+      assert(canvas.toDataURL() === perspective && ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'cube déplaçant un sub ou retour perspective incorrect');
+    });
     test('sélection : clic dans le vide puis resélection et verrouillage du sub', () => {
       const canvas = el('scene'), scale = 780 / 9;
       el('view-front').click();
@@ -901,10 +954,65 @@
       test('interface : export en mètres sans perte de précision', () => {
         assert(saved && saved.version === 2 && saved.room.x === 4 && saved.boxes[0].emitters[0].x === imported.boxes[0].driver.x, 'valeurs du fichier modifiées');
       });
+      await testAsync('micro : balayage 15–100 Hz, référence unique et annulation', async () => {
+        const s = scene(), point = { x: .6, y: .8, z: .7 };
+        const curve = await Acoustics.measureResponse(s, point);
+        assert(curve.length === 86 && curve[0].frequency === 15 && curve[85].frequency === 100, 'bande ou pas incorrect');
+        assert(curve.every(p => Number.isFinite(p.db)) && Math.max(...curve.map(p => p.db)) === 0, 'référence ou valeurs invalides');
+        const a = Acoustics.pressure({ ...s, frequency: 30 }, point), b = Acoustics.pressure({ ...s, frequency: 60 }, point);
+        assert(near(curve[15].db - curve[45].db, 20 * Math.log10(Math.hypot(a.re, a.im) / Math.hypot(b.re, b.im)), 1e-8), 'normalisation indépendante par fréquence');
+        const moved = await Acoustics.measureResponse(s, { ...point, x: 2, z: 1.8 });
+        assert(curve.some((p, i) => Math.abs(p.db - moved[i].db) > 1), 'position ou hauteur du micro sans effet');
+        let count = 0, aborted = false;
+        try { await Acoustics.measureResponse(s, point, () => count >= 2, done => { count = done; }); }
+        catch (error) { aborted = error.name === 'AbortError'; }
+        assert(aborted && count === 2, 'balayage obsolète non annulé');
+      });
+      await testAsync('micro interface : on/off, hauteur, déplacement sans déplacer le sub et JSON', async () => {
+        changeUnit('mm');
+        assert(!el('mic-enabled').checked && el('mic-response').hidden, 'ancien projet activant le micro');
+        const finished = new Promise((resolve, reject) => {
+          const observer = new win.MutationObserver(() => {
+            if (/^86 points|Mesure impossible/.test(el('mic-status').textContent)) { observer.disconnect(); clearTimeout(timeout); resolve(el('mic-status').textContent); }
+          });
+          const timeout = setTimeout(() => { observer.disconnect(); reject(new Error('Mesure micro non terminée.')); }, 20000);
+          observer.observe(el('mic-status'), { childList: true });
+        });
+        el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
+        const status = await finished;
+        assert(/^86 points/.test(status) && !el('mic-response').hidden, status);
+        input('mic-height', 1.5);
+        assert(Number(el('mic-z').value) === 1500 && /1500 mm/.test(el('mic-height-value').textContent), 'hauteur micro sans effet');
+        fieldUnit('mic-z', 'm'); assert(Number(el('mic-z').value) === 1.5, 'unité micro non indépendante');
+        const backup = await savedProject();
+        assert(backup.microphone.enabled && backup.microphone.z === 1.5, 'micro absent du JSON');
+        const before = ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join(), canvas = el('scene');
+        el('view-top').click(); doc.querySelector('input[name="placement-tool"][value="move"]').checked = true;
+        pointer(canvas, 'pointerdown', 500, 355); pointer(canvas, 'pointermove', 520, 355); pointer(canvas, 'pointerup', 520, 355);
+        assert(Number(el('mic-x').value) > 2000 && ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'micro immobile ou sub déplacé à sa place');
+        await upload(JSON.stringify(backup));
+        assert(el('mic-enabled').checked && Number(el('mic-z').value) === 1.5, 'position ou activation perdue au chargement');
+        change('box-select', 0); key('Delete');
+        assert(el('sub-list').children.length === 0 && /Ajoutez un subwoofer/.test(el('mic-status').textContent), 'courbe inventée après suppression de la dernière source');
+        await upload(JSON.stringify(backup));
+        el('mic-enabled').checked = false; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 400));
+        assert(el('mic-response').hidden && el('mic-status').textContent === 'Microphone désactivé.', 'mesure désactivée remplacée par un résultat obsolète');
+        el('view-reset').click();
+      });
+      await testAsync('micro numérique : balayage complet dans une pièce en L avec toit incliné', async () => {
+        const s = scene();
+        s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20, shape: 'l', notchX: .6, notchY: .6, roof: 'gable', eaveZ: 1.2 });
+        s.boxes[0].x = .2; s.boxes[0].y = .2;
+        const curve = await Acoustics.measureResponse(s, { x: .9, y: .9, z: 1.1 });
+        assert(curve.length === 86 && curve.every(p => Number.isFinite(p.db)) && Math.max(...curve.map(p => p.db)) === 0, 'balayage irrégulier incomplet ou invalide');
+      });
       await testAsync('acoustique numérique : L et toit, résidu, masque et annulation', async () => {
         const s = scene(); s.room = RoomShape.normalize({ ...s.room, shape: 'l', notchX: 2, notchY: 2, roof: 'gable', eaveZ: 1.8 });
         s.frequency = 50;
         const map = await Acoustics.calculateVolume(s);
+        const p = await Acoustics.pressure(s, { x: .8, y: 1.3, z: 1.1 });
+        assert(Number.isFinite(p.re) && Number.isFinite(p.im) && p.residual <= 1e-5, 'mesure ponctuelle numérique invalide');
         assert(map.method === 'Volumes finis 3D' && map.residual <= 1e-5 && map.values.some(v => v === null), 'solveur absent, champ hors pièce ou résidu insuffisant');
         assert(map.values.filter(v => v !== null).every(v => Number.isFinite(v) && v >= -30 && v <= 0), 'champ numérique invalide');
         assert(Math.max(...map.values.filter(v => v !== null)) === 0, 'normalisation incorrecte');
