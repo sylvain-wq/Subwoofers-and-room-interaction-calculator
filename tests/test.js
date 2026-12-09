@@ -343,6 +343,48 @@
     const raised = Assemblies.place(boxes, 0, { ...boxes[0], z: 5 }, roof, true);
     assert(raised.every(box => RoomShape.containsBox(roof, box)) && near(raised[1].z - raised[0].z, .5, 1e-8), 'array traversant le toit');
   });
+  test('déplacement : projection au mur le plus proche et glissement sans retour au départ', () => {
+    const r = RoomShape.normalize(scene().room), b = { ...scene().boxes[0], x: 0, y: 1, w: .8, d: .4, angle: 0 };
+    const moved = Assemblies.place([b], 0, { ...b, x: -4, y: 4 }, r, true)[0];
+    assert(near(moved.x, 0, 1e-9) && near(moved.y, 4, 1e-9) && RoomShape.containsBox(r, moved), 'glissement extérieur ramené au point de départ');
+    const corner = Assemblies.place([b], 0, { ...b, x: 10, y: 10 }, r, true)[0];
+    assert(near(corner.x, 3.2, 1e-9) && near(corner.y, 4.6, 1e-9), 'position la plus proche du pointeur non atteinte');
+    const polygon = RoomShape.fromPolygon(r, [[0, 0], [4, 0], [3, 5], [0, 5]]).room;
+    const diagonal = Assemblies.place([{ ...b, x: 2, y: 2 }], 0, { ...b, x: 10, y: 3 }, polygon, true)[0];
+    assert(RoomShape.containsBox(polygon, diagonal) && near(diagonal.x + .2 * diagonal.y, 3.12, 1e-8), 'mur oblique ignoré');
+  });
+  test('rotation : dégagement automatique, contact réversible et métadonnées conservées', () => {
+    const r = RoomShape.normalize(scene().room), b = { ...scene().boxes[0], x: 0, y: 1, w: .8, d: .4, angle: 0 };
+    const original = JSON.stringify(b), rotate = Assemblies.rotation([b], 0, r);
+    for (const angle of [15, 45, 90, 135, 180, -165, -45, 0]) {
+      const current = [{ ...b, driver: { ...b.driver, gain: -3 } }], placed = rotate(angle, current)[0];
+      assert(RoomShape.containsBox(r, placed) && near(Math.min(...RoomShape.footprint(placed).map(p => p[0])), 0, 1e-9), 'rotation ne restant pas au contact du mur');
+      assert(near(placed.y, b.y, 1e-9) && placed.z === b.z && placed.driver.gain === -3, 'dérive tangentielle, hauteur ou réponse modifiée');
+      if (!angle) assert(near(placed.x, b.x, 1e-9), 'retour perpendiculaire ne recollant pas au mur');
+    }
+    const atCorner = Assemblies.rotation([{ ...b, y: 0 }], 0, r)(45)[0], points = RoomShape.footprint(atCorner);
+    assert(RoomShape.containsBox(r, atCorner) && near(Math.min(...points.map(p => p[0])), 0, 1e-9)
+      && near(Math.min(...points.map(p => p[1])), 0, 1e-9) && JSON.stringify(b) === original, 'coin non compensé ou source modifiée');
+  });
+  test('rotation : array rigide, mur oblique, toit et échec explicite sans place', () => {
+    const r = RoomShape.normalize(scene().room), b = { ...scene().boxes[0], x: 0, y: 1, angle: 0, arrayId: 7 };
+    const boxes = [b, { ...b, y: 1.5 }], rotate = Assemblies.rotation(boxes, 0, r), placed = rotate(45);
+    assert(placed.every(p => p.arrayId === 7 && RoomShape.containsBox(r, p))
+      && near(Math.hypot(placed[1].x - placed[0].x, placed[1].y - placed[0].y), .5, 1e-9), 'array détaché ou déformé');
+    const polygon = RoomShape.fromPolygon(r, [[0, 0], [4, 0], [3, 5], [0, 5]]).room;
+    const against = { ...b, x: 3.4, y: 0 };
+    const turned = Assemblies.rotation([against], 0, polygon)(30)[0];
+    assert(RoomShape.containsBox(polygon, turned), 'mur oblique non compensé');
+    const l = { ...r, shape: 'l', notchX: 2, notchY: 2 }, inner = { ...b, x: 1.5, y: 3.5 }, inRecess = Assemblies.rotation([inner], 0, l);
+    assert(near(Math.max(...RoomShape.footprint(inRecess(45)[0]).map(p => p[0])), 2, 1e-9)
+      && near(inRecess(0)[0].x, inner.x, 1e-9), 'contact du creux du L perdu');
+    const roof = { ...r, roof: 'gable', eaveZ: 1, z: 2 }, high = { ...b, x: 1.5, z: 1.25 };
+    const belowRoof = Assemblies.rotation([high], 0, roof)(45)[0];
+    assert(RoomShape.containsBox(roof, belowRoof) && belowRoof.z === high.z, 'compensation traversant le toit ou changeant la hauteur');
+    const large = { ...b, w: 2.8, d: 2.8, x: 0, y: 0 }, small = { ...r, x: 3, y: 3 };
+    let failed = false; try { Assemblies.rotation([large], 0, small)(45); } catch (e) { failed = /Rotation arrêtée/.test(e.message); }
+    assert(failed && large.angle === 0, 'rotation impossible masquée ou état initial modifié');
+  });
   test('limites : chaque arrêt contre un mur reste valide et permet de repartir', () => {
     const s = scene();
     s.room = RoomShape.normalize({ x: 5.714, y: 5.172, z: 2.4384, q: 20, shape: 'l', notchX: 1.8288, notchY: 2.286 });
@@ -513,6 +555,42 @@
       assert(/0 filtre/.test(el('response-summary').textContent), 'annulation de la réponse sans effet');
     });
     async function testPlacementAndMusic(savedProject, upload) {
+      await testAsync('interface : rotation au mur réversible et déplacement extérieur sans rebond', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
+        configured.room = RoomShape.normalize({ x: 4, y: 5, z: 2.6, q: 20 });
+        configured.microphone.enabled = false;
+        configured.boxes = [{ ...configured.boxes[0], x: 0, y: 1, z: 0, w: .8, d: .5, h: .5, angle: 0, locked: false,
+          emitters: [{ face: 'front', diameter: 2, x: .4, z: .25 }] }];
+        delete configured.boxes[0].arrayId;
+        try {
+          changeUnit('mm'); await upload(JSON.stringify(configured));
+          el('sub-list').querySelector('[data-edit-sub]').click();
+          for (const angle of [45, 90, 0, -45, 0]) {
+            input('box-angle', angle);
+            assert(el('error').hidden && Number(el('box-angle').value) === angle, 'angle au mur rejeté');
+            const s = await savedProject(); Acoustics.validate(s);
+            assert(near(Math.min(...RoomShape.footprint(s.boxes[0]).map(p => p[0])), 0, 1e-8), 'rotation perdant le contact ou champs non synchronisés');
+          }
+          assert(near(Number(el('box-x').value), 0, 1e-6) && Number(el('box-y').value) === 1000, 'dérive après aller-retour');
+          el('sub-apply').click(); el('view-top').click();
+          const scale = 780 / 9, vertical = Math.hypot(.42, .86), x = 500 + (.4 - 2) * scale, y = 355 + (1.25 - 2.5) * vertical * scale;
+          pointer(el('scene'), 'pointerdown', x, y); pointer(el('scene'), 'pointermove', x - 1000, y + 80); pointer(el('scene'), 'pointerup', x - 1000, y + 80);
+          const moved = await savedProject();
+          assert(el('error').hidden && near(moved.boxes[0].x, 0, 1e-8) && moved.boxes[0].y > 1.5, 'sub revenu au point initial au lieu de suivre le mur');
+          doc.querySelector('input[name="placement-tool"][value="rotate"]').checked = true;
+          for (const angle of [45, 0]) {
+            const current = (await savedProject()).boxes[0], px = 500 + (current.x + .4 - 2) * scale;
+            const py = 355 + (current.y + .25 - 2.5) * vertical * scale, dx = (angle - current.angle) * 3;
+            pointer(el('scene'), 'pointerdown', px, py); pointer(el('scene'), 'pointermove', px + dx, py); pointer(el('scene'), 'pointerup', px + dx, py);
+            const placed = (await savedProject()).boxes[0];
+            assert(el('error').hidden && placed.angle === angle && near(Math.min(...RoomShape.footprint(placed).map(p => p[0])), 0, 1e-8),
+              'rotation souris au mur rejetée ou contact perdu entre deux gestes');
+          }
+        } finally {
+          if (el('sub-dialog').open) el('sub-cancel').click();
+          await upload(JSON.stringify(backup)); el('view-reset').click();
+        }
+      });
       await testAsync('éditeur : arêtes cotées, coin indépendant, croisement rejeté et JSON polygonal', async () => {
         const backup = await savedProject();
         try {

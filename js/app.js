@@ -36,6 +36,17 @@
   };
   const fieldUnits = Object.fromEntries(lengthIds.map(id => [id, 'mm']));
   const displayed = {};
+  let rotationPlacement = null;
+  const rotationKey = (boxes, room) => JSON.stringify([selected, room, boxes.map(b =>
+    [b.x, b.y, b.z, b.w, b.d, b.h, RoomGeometry.angle(b), b.arrayId, b.locked])]);
+  function rotateTo(angle, current = state.boxes, room = state.room) {
+    const key = rotationKey(state.boxes, room);
+    if (!rotationPlacement || rotationPlacement.key !== key)
+      rotationPlacement = { key, at: Assemblies.rotation(state.boxes, selected, room) };
+    const placed = rotationPlacement.at(angle, current);
+    rotationPlacement.key = rotationKey(placed, room);
+    return placed;
+  }
   const displayLength = (value, id) => String(Number((value * units[fieldUnits[id]].factor)
     .toFixed(id.startsWith('mic-') ? { mm: 1, m: 3, in: 2, ft: 3 }[fieldUnits[id]] : 8)));
   function writeLength(id, value) {
@@ -264,7 +275,11 @@
     if (grouped && ['w', 'd', 'h'].some(key => box[key] !== previous[key])) throw new Error('Détachez ce sub avant de changer ses dimensions.');
     const roomChanged = ['x', 'y', 'z', 'shape', 'roof', 'notchX', 'notchY', 'eaveZ'].some(key => next.room[key] !== state.room[key]);
     const relocateMicrophone = next.microphone.enabled && (!state.microphone.enabled || roomChanged);
-    if (box && ['x', 'y', 'z', 'angle'].some(key => box[key] !== previous[key])) next.boxes = Assemblies.place(state.boxes, selected, box, next.room);
+    if (box && ['x', 'y', 'z', 'angle'].some(key => box[key] !== previous[key])) {
+      const rotationOnly = !roomChanged && ['x', 'y', 'z', 'w', 'd', 'h'].every(key => box[key] === previous[key])
+        && RoomGeometry.angle(box) !== RoomGeometry.angle(previous);
+      next.boxes = rotationOnly ? rotateTo(RoomGeometry.angle(box), next.boxes, next.room) : Assemblies.place(state.boxes, selected, box, next.room);
+    }
     let adjustment = '';
     if (roomChanged) {
       next.slice = Math.min(next.slice, next.room.z);
@@ -280,15 +295,14 @@
   function commit() {
     try {
       const microphoneValues = ['x', 'y', 'z'].map(key => readLength('mic-' + key, state.microphone[key]));
+      const boxValues = state.boxes[selected] && ['x', 'y', 'z'].map(key => readLength('box-' + key, state.boxes[selected][key]));
       const sliceValue = readLength('slice', state.slice);
       const { next, adjustment } = readForm();
       state = next;
-      if (adjustment) {
-        showRoomAdjustment(adjustment);
-        if (state.boxes[selected]) {
-          for (const axis of ['x', 'y', 'z']) writeLength('box-' + axis, state.boxes[selected][axis]);
-        }
-      }
+      if (adjustment) showRoomAdjustment(adjustment);
+      if (state.boxes[selected]) ['x', 'y', 'z'].forEach((axis, i) => {
+        if (state.boxes[selected][axis] !== boxValues[i]) writeLength('box-' + axis, state.boxes[selected][axis]);
+      });
       if (state.slice !== sliceValue) writeLength('slice', state.slice);
       ['x', 'y', 'z'].forEach((key, i) => { if (state.microphone[key] !== microphoneValues[i]) writeLength('mic-' + key, state.microphone[key]); });
       lengthIds.forEach(id => { displayed[id] = $(id).value; });
@@ -697,7 +711,7 @@
       b.y = Math.round((drag.box.y + delta[1]) * 1000) / 1000;
     }
     try {
-      let placed = Assemblies.place(drag.boxes, selected, b, r, true);
+      let placed = drag.tool === 'rotate' ? rotateTo(b.angle) : Assemblies.place(drag.boxes, selected, b, r, true);
       if (drag.tool === 'move' && !drag.heightModifier && (dx || dy)) placed = Assemblies.stack(placed, selected, r, drag.box);
       if (drag.tool === 'rotate' && Math.abs(wrapAngle(placed[selected].angle - b.angle)) > 1e-6) {
         showError('Rotation arrêtée : ce cran ferait sortir un sub de la pièce ou traverser le toit.'); return;

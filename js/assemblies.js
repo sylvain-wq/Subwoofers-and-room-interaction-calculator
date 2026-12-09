@@ -27,12 +27,22 @@
     }
     return result;
   }
+  function checkPlacement(boxes, index, angle) {
+    if (locked(boxes, index)) throw new Error('Ce sub ou son array est verrouillé. Déverrouillez-le avant de le déplacer.');
+    if (!Number.isFinite(angle) || Math.abs(angle) > 180)
+      throw new Error('S' + (index + 1) + ', rotation : valeur hors limites (-180 à 180).');
+  }
   function place(boxes, index, target, room, constrain = false) {
     const indices = members(boxes, index);
-    if (locked(boxes, index)) throw new Error('Ce sub ou son array est verrouillé. Déverrouillez-le avant de le déplacer.');
-    if (!Number.isFinite(RoomGeometry.angle(target)) || Math.abs(RoomGeometry.angle(target)) > 180)
-      throw new Error('S' + (index + 1) + ', rotation : valeur hors limites (-180 à 180).');
+    checkPlacement(boxes, index, RoomGeometry.angle(target));
     if (!constrain) return transform(boxes, index, target);
+    if (target.z === boxes[index].z && RoomGeometry.angle(target) === RoomGeometry.angle(boxes[index])) {
+      const desired = transform(boxes, index, target);
+      if (!indices.every(i => RoomShape.containsBox(room, desired[i]))) {
+        const fitted = fitGroup(desired, indices, room, true);
+        if (fitted) target = { ...target, x: fitted[indices.indexOf(index)].x, y: fitted[indices.indexOf(index)].y };
+      }
+    }
     const b = boxes[index], distance = Math.hypot(target.x - b.x, target.y - b.y, target.z - b.z);
     const radius = Math.max(...indices.map(i => Math.hypot(boxes[i].x + boxes[i].w / 2 - b.x - b.w / 2, boxes[i].y + boxes[i].d / 2 - b.y - b.d / 2) + Math.hypot(boxes[i].w, boxes[i].d) / 2));
     const arc = Math.abs(wrap(RoomGeometry.angle(target) - RoomGeometry.angle(b))) * Math.PI / 180 * radius;
@@ -54,6 +64,45 @@
       previous = fraction;
     }
     return transformAt(1);
+  }
+  function rotation(boxes, index, room) {
+    const original = clone(boxes), indices = members(original, index), outline = RoomShape.polygon(room);
+    const orientation = Math.sign(outline.reduce((sum, p, i) => { const q = outline[(i + 1) % outline.length]; return sum + p[0] * q[1] - p[1] * q[0]; }, 0));
+    const contacts = [];
+    outline.forEach((a, n) => {
+      const b = outline[(n + 1) % outline.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const tx = (b[0] - a[0]) / length, ty = (b[1] - a[1]) / length, x = -ty * orientation, y = tx * orientation, c = x * a[0] + y * a[1];
+      const touching = indices.filter(i => {
+        const poly = RoomShape.footprint(original[i]), distances = poly.map(p => x * p[0] + y * p[1] - c);
+        if (Math.abs(Math.min(...distances)) > 1e-7) return false;
+        const along = poly.filter((_, j) => Math.abs(distances[j]) <= 1e-7).map(p => tx * p[0] + ty * p[1]);
+        const wall = [tx * a[0] + ty * a[1], tx * b[0] + ty * b[1]];
+        return Math.max(...along) >= Math.min(...wall) - 1e-7 && Math.min(...along) <= Math.max(...wall) + 1e-7;
+      });
+      if (touching.length) contacts.push({ x, y, c, touching });
+    });
+    return (angle, current = boxes) => {
+      checkPlacement(current, index, angle);
+      const desired = transform(original, index, { ...original[index], angle });
+      // Reuse the original wall contacts so reversing rotation cannot accumulate clearance offsets.
+      let xx = 0, xy = 0, yy = 0, rx = 0, ry = 0;
+      for (const { x, y, c, touching } of contacts) {
+        const distance = c - Math.min(...touching.flatMap(i => RoomShape.footprint(desired[i]).map(p => x * p[0] + y * p[1])));
+        xx += x * x; xy += x * y; yy += y * y; rx += x * distance; ry += y * distance;
+      }
+      const determinant = xx * yy - xy * xy;
+      const dx = determinant > 1e-12 ? (rx * yy - ry * xy) / determinant : contacts.length ? rx / (xx + yy) : 0;
+      const dy = determinant > 1e-12 ? (ry * xx - rx * xy) / determinant : contacts.length ? ry / (xx + yy) : 0;
+      indices.forEach(i => { desired[i].x += dx; desired[i].y += dy; });
+      const fitted = fitGroup(desired, indices, room, true);
+      if (!fitted) throw new Error('Rotation arrêtée : ce cran ferait sortir un sub de la pièce ou traverser le toit.');
+      const result = current.slice();
+      indices.forEach((i, n) => {
+        const b = fitted[n];
+        result[i] = { ...current[i], x: b.x, y: b.y, z: b.z, angle: b.angle };
+      });
+      return result;
+    };
   }
   function duplicate(boxes, index, room) {
     if (boxes.length >= 8) throw new Error('Le projet est limité à huit subs.');
@@ -104,8 +153,8 @@
       return [(q[1] - p[1]) / length, (p[0] - q[0]) / length];
     });
   }
-  function fitGroup(boxes, indices, room) {
-    const group = indices.map(i => boxes[i]), floor = Math.min(...group.map(b => b.z));
+  function fitGroup(boxes, indices, room, nearest = false) {
+    const group = indices.map(i => boxes[i]), floor = nearest ? 0 : Math.min(...group.map(b => b.z));
     const footprints = group.map(RoomShape.footprint), points = footprints.flat();
     let minX = -Math.min(...points.map(p => p[0])), maxX = room.x - Math.max(...points.map(p => p[0]));
     const minY = -Math.min(...points.map(p => p[1])), maxY = room.y - Math.max(...points.map(p => p[1]));
@@ -119,12 +168,12 @@
     }
     if (minX > maxX + RoomShape.tolerance || minY > maxY + RoomShape.tolerance) return null;
     const anchor = RoomShape.center(room);
-    const target = [anchor[0]
+    const target = nearest ? [0, 0] : [anchor[0]
       - (Math.min(...points.map(p => p[0])) + Math.max(...points.map(p => p[0]))) / 2,
     anchor[1] - (Math.min(...points.map(p => p[1])) + Math.max(...points.map(p => p[1]))) / 2];
     let lines = [[1, 0, minX], [1, 0, maxX], [0, 1, minY], [0, 1, maxY]];
     if (room.shape === 'polygon') for (const poly of footprints) lines.push(...RoomShape.translationLines(poly, RoomShape.polygon(room)));
-    const others = boxes.filter((b, i) => !indices.includes(i) && RoomShape.containsBox(room, b));
+    const others = nearest ? [] : boxes.filter((b, i) => !indices.includes(i) && RoomShape.containsBox(room, b));
     const obstacles = others.map(RoomShape.footprint);
     if (room.shape === 'l') obstacles.push([[room.x - room.notchX, room.y - room.notchY], [room.x, room.y - room.notchY], [room.x, room.y], [room.x - room.notchX, room.y]]);
     for (const poly of footprints) for (const obstacle of obstacles) for (const [x, y] of [...axes(poly), ...axes(obstacle)]) {
@@ -151,7 +200,7 @@
     for (const [x, y] of candidates) {
       if (x < minX - RoomShape.tolerance || x > maxX + RoomShape.tolerance || y < minY - RoomShape.tolerance || y > maxY + RoomShape.tolerance) continue;
       const moved = group.map(b => ({ ...b, x: b.x + x, y: b.y + y }));
-      const z = Math.max(-floor, Math.min(0, ...moved.map(b => RoomShape.maxBase(room, b) - b.z)));
+      const z = nearest ? 0 : Math.max(-floor, Math.min(0, ...moved.map(b => RoomShape.maxBase(room, b) - b.z)));
       moved.forEach(b => { b.z += z; });
       if (!moved.every(b => RoomShape.containsBox(room, b))) continue;
       if (!fallback) fallback = moved;
@@ -260,5 +309,5 @@
       return at(Math.min(gap, low));
     } };
   }
-  root.Assemblies = { members, locked, contact, collides, transform, place, duplicate, attach, detach, heights, relocate, stack, spacing };
+  root.Assemblies = { members, locked, contact, collides, transform, place, rotation, duplicate, attach, detach, heights, relocate, stack, spacing };
 })(globalThis);
