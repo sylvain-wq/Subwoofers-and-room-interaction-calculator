@@ -113,39 +113,51 @@
         <label>Carte sonore<select id="heatmap-mode"><option value="volume">Volume 3D — toute la pièce</option><option value="slice">Coupe horizontale</option></select></label>
         <label id="opacity-control" for="volume-opacity">Opacité du volume <output id="volume-opacity-value" for="volume-opacity">8 %</output><input id="volume-opacity" type="range" min="2" max="25" value="8" step="1"></label>
       </div>
-      <fieldset class="placement-tools">
-        <legend>Outil de positionnement</legend>
-        <label><input type="radio" name="placement-tool" value="move" checked> Déplacer</label>
-        <label><input type="radio" name="placement-tool" value="raise"> Monter / descendre</label>
-        <label><input type="radio" name="placement-tool" value="rotate"> Tourner le caisson</label>
-        <label><input type="radio" name="placement-tool" value="view"> Tourner la vue</label>
-        <label><input type="radio" name="placement-tool" value="pan"> Panoramique</label>
-      </fieldset>
-      <div class="buttons camera-tools" aria-label="Navigation dans la pièce">
-        <button type="button" class="secondary" id="view-iso">Perspective</button>
-        <button type="button" class="secondary" id="view-top">Dessus</button>
-        <button type="button" class="secondary" id="view-front">Face</button>
-        <button type="button" class="secondary" id="view-side">Côté</button>
-        <button type="button" class="secondary" id="zoom-in" aria-label="Zoom avant">Zoom +</button>
-        <button type="button" class="secondary" id="zoom-out" aria-label="Zoom arrière">Zoom −</button>
-        <button type="button" class="secondary" id="view-reset">Recentrer</button>
-      </div>
-      <p class="canvas-help">Tourner la vue : glisser horizontalement et verticalement, même depuis un sub ; sa position dans la pièce reste fixe. Pour bouger le sub, choisir Déplacer. Zoom : molette ou boutons. Panoramique : outil dédié ou bouton du milieu. Monter / descendre : glisser un sub vers le haut ou le bas ; en vue de dessus, utilisez plutôt Face ou Côté.</p>
-      <p id="selection-status" class="status"></p>
-      <div id="sub-placement" class="sub-placement">
-        <div class="buttons">
-          <button type="button" id="toggle-lock" aria-pressed="false">Déplaçable — verrouiller en place</button>
-          <button type="button" id="raise-sub" class="secondary">Régler la hauteur à la souris</button>
-          <button type="button" id="duplicate-sub" class="secondary">Dupliquer le sub</button>
-          <button type="button" id="attach-array" class="secondary">Attacher en array</button>
-          <button type="button" id="detach-array" class="secondary">Détacher ce sub</button>
+      <div class="viewer-stage">
+        <div class="viewer-tools">
+          <fieldset class="placement-tools">
+            <legend>Navigation de la vue</legend>
+            <label><input type="radio" name="placement-tool" value="view"> Tourner la vue</label>
+            <label><input type="radio" name="placement-tool" value="pan"> Panoramique</label>
+          </fieldset>
+          <div class="camera-tools" aria-label="Navigation dans la pièce">
+            <button type="button" class="secondary" id="view-iso">Perspective</button>
+            <button type="button" class="secondary" id="view-top">Dessus</button>
+            <button type="button" class="secondary" id="view-front">Face</button>
+            <button type="button" class="secondary" id="view-side">Côté</button>
+            <button type="button" class="secondary" id="zoom-in" aria-label="Zoom avant">Zoom +</button>
+            <button type="button" class="secondary" id="zoom-out" aria-label="Zoom arrière">Zoom −</button>
+            <button type="button" class="secondary" id="view-reset">Recentrer</button>
+          </div>
+          <div id="sub-placement" class="sub-placement">
+            <fieldset id="sub-movement-tools" class="placement-tools">
+              <legend>Positionnement du sub</legend>
+              <label><input type="radio" name="placement-tool" value="move" checked> Déplacer</label>
+              <label><input type="radio" name="placement-tool" value="raise"> Monter / descendre</label>
+              <label><input type="radio" name="placement-tool" value="rotate"> Tourner le caisson</label>
+            </fieldset>
+            <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
+            <input id="sub-height" type="range" min="0" step="0.001" value="0">
+            <div class="buttons">
+              <button type="button" id="raise-sub" class="secondary">Régler la hauteur à la souris</button>
+              <button type="button" id="duplicate-sub" class="secondary">Dupliquer le sub</button>
+              <button type="button" id="attach-array" class="secondary">Attacher en array</button>
+              <button type="button" id="detach-array" class="secondary">Détacher ce sub</button>
+            </div>
+            <small>Hauteur et rotation s'appliquent au sub ou à son array. Les murs et le toit limitent les mouvements.</small>
+          </div>
         </div>
-        <label for="sub-height">Hauteur du fond au-dessus du plancher : <output id="sub-height-value" for="sub-height"></output></label>
-        <input id="sub-height" type="range" min="0" step="0.001" value="0">
-        <small>Glissez ce curseur pour soulever le sub ou son array. Attacher regroupe les subs en contact (2 mm maximum), y compris empilés. Déplacement et rotation restent solidaires, limités par les murs et le toit. Cliquez dans le vide pour désélectionner.</small>
+        <div class="canvas-wrap">
+          <canvas id="scene" width="1000" height="700" aria-label="Vue 3D de la pièce et carte sonore"></canvas>
+          <div id="sub-lock-actions" class="sub-lock-actions" role="group" aria-labelledby="sub-lock-title" hidden>
+            <strong id="sub-lock-title"></strong>
+            <button type="button" id="lock-sub" class="secondary" aria-pressed="false">Verrouiller en place</button>
+            <button type="button" id="unlock-sub" class="secondary" aria-pressed="true">Déverrouiller / déplaçable</button>
+          </div>
+        </div>
       </div>
-      <div class="canvas-wrap"><canvas id="scene" width="1000" height="700" aria-label="Vue 3D de la pièce et carte sonore"></canvas></div>
-      <p class="canvas-help">Double-cliquez sur un caisson : une ligne et un anneau de rotation gradué apparaissent. Faites glisser la poignée ronde ou l'anneau avec le bouton gauche pour tourner par crans de 15°. Choisissez Déplacer pour masquer l'outil et déplacer le caisson. Glissez le fond pour tourner la vue.</p>
+      <p id="selection-status" class="status"></p>
+      <p class="canvas-help">Cliquez sur un sub pour choisir Verrouiller ou Déverrouiller. Les outils de positionnement à gauche ne sont visibles que pour un sub sélectionné et déverrouillé. Double-cliquez sur ce sub pour tourner par crans de 15°. Glissez le fond pour tourner la vue ; molette pour zoomer, bouton central pour le panoramique. Pour monter un sub à la souris, utilisez Face, Côté ou Perspective.</p>
       <div class="legend"><span>Creux ≤ −30 dB</span><div class="gradient"></div><span>Maximum 0 dB</span></div>
       <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
       <p id="calculation-status" class="status" role="status" aria-live="polite"></p>

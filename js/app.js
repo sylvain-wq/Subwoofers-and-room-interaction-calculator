@@ -9,6 +9,7 @@
   let selected = 0, emitterSelected = 0, yaw = -.55, map = null, timer = null, drag = null, hitFaces = [], system = 'metric';
   const defaultElevation = Math.atan2(.42, .86), projectionLength = Math.hypot(.42, .86);
   let elevation = defaultElevation, zoom = 1, pan = [0, 0], sceneSelected = true, calculation = 0;
+  let lockChoices = false, pendingSubClick = null;
   const fields = {
     'room-x': ['room', 'x'], 'room-y': ['room', 'y'], 'room-z': ['room', 'z'], 'room-q': ['room', 'q'],
     'room-notch-x': ['room', 'notchX'], 'room-notch-y': ['room', 'notchY'], 'room-eave': ['room', 'eaveZ'],
@@ -82,6 +83,7 @@
     [$('error'), ...document.querySelectorAll('.config-error')].forEach(element => { element.textContent = message; element.hidden = !message; });
   }
   function openSettings(kind, creating = false, preserveForm = false) {
+    lockChoices = false;
     editSnapshot = { state: clone(state), selected, emitterSelected, sceneSelected };
     sceneSelected = true;
     if (creating) {
@@ -171,9 +173,14 @@
   }
   function updatePlacement() {
     const b = state.boxes[selected], locked = Assemblies.locked(state.boxes, selected), heights = Assemblies.heights(state.boxes, selected, state.room);
-    $('sub-placement').hidden = !sceneSelected;
-    $('toggle-lock').textContent = locked ? 'Verrouillé en place — déverrouiller' : 'Déplaçable — verrouiller en place';
-    $('toggle-lock').setAttribute('aria-pressed', String(locked));
+    $('sub-placement').hidden = !sceneSelected || locked;
+    $('sub-movement-tools').disabled = !sceneSelected || locked;
+    $('sub-lock-actions').hidden = !sceneSelected || !lockChoices;
+    $('sub-lock-title').textContent = 'S' + (selected + 1) + (b.arrayId ? ' · Array A' + b.arrayId : '');
+    $('lock-sub').disabled = locked;
+    $('unlock-sub').disabled = !locked;
+    $('lock-sub').setAttribute('aria-pressed', String(locked));
+    $('unlock-sub').setAttribute('aria-pressed', String(!locked));
     $('raise-sub').disabled = locked;
     $('sub-height').disabled = locked;
     $('sub-height').min = heights.min; $('sub-height').max = heights.max;
@@ -420,7 +427,7 @@
     if (event.button !== 0 || !commit()) return;
     const hit = hitBox(pointer(event));
     if (!hit) return;
-    selected = hit.i; sceneSelected = true; emitterSelected = 0; drag = null;
+    selected = hit.i; sceneSelected = true; emitterSelected = 0; drag = null; lockChoices = false; pendingSubClick = null;
     if (!Assemblies.locked(state.boxes, selected)) document.querySelector('input[name="placement-tool"][value="rotate"]').checked = true;
     fill(); draw();
     event.preventDefault();
@@ -428,6 +435,9 @@
   canvas.addEventListener('pointerdown', event => {
     if ((event.button !== 0 && event.button !== 1) || !commit()) return;
     const pos = pointer(event), hit = hitBox(pos);
+    lockChoices = false;
+    updatePlacement();
+    pendingSubClick = event.button === 0 && hit ? { start: pos, index: hit.i } : null;
     let tool = event.button === 1 ? 'pan' : document.querySelector('input[name="placement-tool"]:checked').value;
     if (tool === 'pan') {
       if (!hit && event.button === 0) { sceneSelected = false; fillSceneList(); draw(); }
@@ -454,8 +464,10 @@
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', event => {
+    const pos = pointer(event);
+    if (pendingSubClick && Math.hypot(pos[0] - pendingSubClick.start[0], pos[1] - pendingSubClick.start[1]) > 5) pendingSubClick = null;
     if (!drag) return;
-    const pos = pointer(event), dx = pos[0] - drag.start[0], dy = pos[1] - drag.start[1];
+    const dx = pos[0] - drag.start[0], dy = pos[1] - drag.start[1];
     if (drag.tool === 'pan') { pan = [drag.pan[0] + dx, drag.pan[1] + dy]; draw(); return; }
     if (!drag.box) {
       yaw = drag.yaw + dx / 250;
@@ -495,16 +507,32 @@
     $('box-angle').value = placed.angle;
     schedule();
   });
-  canvas.addEventListener('pointerup', () => { drag = null; });
-  canvas.addEventListener('pointercancel', () => { drag = null; });
-  canvas.addEventListener('lostpointercapture', () => { drag = null; });
-  $('toggle-lock').addEventListener('click', () => {
-    if (!sceneSelected || !commit()) return;
+  canvas.addEventListener('pointerup', () => {
     drag = null;
-    const next = !Assemblies.locked(state.boxes, selected);
-    Assemblies.members(state.boxes, selected).forEach(i => { state.boxes[i].locked = next; });
-    fill(); draw();
+    if (pendingSubClick) {
+      selected = pendingSubClick.index; sceneSelected = true; emitterSelected = 0; lockChoices = true;
+      fill(); draw();
+    }
+    pendingSubClick = null;
   });
+  canvas.addEventListener('pointercancel', () => { drag = null; pendingSubClick = null; });
+  canvas.addEventListener('lostpointercapture', () => { drag = null; pendingSubClick = null; });
+  document.addEventListener('pointerdown', event => {
+    if (event.target === canvas || $('sub-lock-actions').contains(event.target)) return;
+    lockChoices = false; updatePlacement();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') { lockChoices = false; updatePlacement(); }
+  });
+  function setLocked(next) {
+    if (!sceneSelected || !commit()) return;
+    drag = null; pendingSubClick = null; lockChoices = false;
+    Assemblies.members(state.boxes, selected).forEach(i => { state.boxes[i].locked = next; });
+    document.querySelector('input[name="placement-tool"][value="' + (next ? 'view' : 'move') + '"]').checked = true;
+    fill(); draw();
+  }
+  $('lock-sub').addEventListener('click', () => setLocked(true));
+  $('unlock-sub').addEventListener('click', () => setLocked(false));
   $('raise-sub').addEventListener('click', () => {
     if (!sceneSelected || Assemblies.locked(state.boxes, selected)) return;
     if (Math.abs(projection().height) < .05) $('view-front').click();

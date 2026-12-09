@@ -360,9 +360,9 @@
       assert(near(Number(el('box-x').value), 400, 1e-6), 'translation du groupe non propagée');
       input('box-z', 200); input('box-angle', 90); change('box-select', 1);
       assert(near(Number(el('box-z').value), 200, 1e-6) && near(Number(el('box-y').value), 700, 1e-6) && Number(el('box-angle').value) === 90, 'hauteur ou rotation du groupe non propagée');
-      el('toggle-lock').click(); change('box-select', 0);
-      assert(el('box-x').disabled, 'verrouillage non propagé');
-      el('toggle-lock').click(); input('box-angle', 0); change('box-select', 1);
+      el('lock-sub').click(); change('box-select', 0);
+      assert(el('box-x').disabled && el('sub-placement').hidden, 'verrouillage non propagé');
+      el('unlock-sub').click(); input('box-angle', 0); change('box-select', 1);
       el('detach-array').click();
       assert(el('detach-array').disabled && !/Array A/.test(el('selection-status').textContent), 'array non détaché');
       el('remove').click(); input('box-x', 300); input('box-y', 200); input('box-z', 0);
@@ -576,6 +576,7 @@
       const px = 500 + (c * x - s * y) * scale, py = 355 + (.42 * (s * x + c * y) - .86 * z) * scale;
       pointer(canvas, 'dblclick', px, py);
       assert(el('box-select').value === '0' && doc.querySelector('input[name="placement-tool"][value="rotate"]').checked, 'caisson non sélectionné ou rotation inactive');
+      assert(el('sub-lock-actions').hidden, 'choix de verrouillage ouverts pendant la rotation');
       assert(Number(el('box-angle').value) === 90, 'le double-clic a changé l’angle');
       pointer(canvas, 'pointermove', px + 90, py);
       assert(Number(el('box-angle').value) === 90, 'rotation sans glisser');
@@ -631,14 +632,14 @@
       for (const locked of [false, true]) {
         el('view-front').click();
         doc.querySelector('input[name="placement-tool"][value="view"]').checked = true;
-        if (locked) el('toggle-lock').click();
+        if (locked) el('lock-sub').click();
         const image = canvas.toDataURL(), x = 500 + (1.7 - 2) * scale, y = 355 - (.25 - 1.3) * Math.hypot(.42, .86) * scale;
         pointer(canvas, 'pointerdown', x, y);
         pointer(canvas, 'pointermove', x + 120, y - 45); pointer(canvas, 'pointerup', x + 120, y - 45);
         assert(canvas.toDataURL() !== image, 'caméra immobile depuis le sub');
         assert(doc.querySelector('input[name="placement-tool"][value="view"]').checked, 'orbite remplacée par déplacement');
         assert(['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'position ou angle du sub changé par la caméra');
-        if (locked) el('toggle-lock').click();
+        if (locked) el('unlock-sub').click();
       }
       el('view-reset').click();
     });
@@ -650,9 +651,13 @@
       assert(el('sub-placement').hidden && /Aucun sub/.test(el('selection-status').textContent), 'sub encore sélectionné');
       assert(doc.querySelector('input[name="placement-tool"][value="view"]').checked, 'mode de déplacement encore actif');
       pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointerup', x, y);
-      assert(!el('sub-placement').hidden && /Déplaçable/.test(el('toggle-lock').textContent), 'commandes du sub absentes');
-      el('toggle-lock').click();
-      assert(el('toggle-lock').getAttribute('aria-pressed') === 'true' && el('sub-height').disabled && el('box-x').disabled, 'verrouillage incomplet');
+      assert(!el('sub-placement').hidden && !el('sub-lock-actions').hidden && !el('lock-sub').disabled && el('unlock-sub').disabled, 'outils ou choix de verrouillage absents');
+      const bounds = canvas.getBoundingClientRect();
+      assert(el('sub-placement').getBoundingClientRect().right <= bounds.left, 'outils de positionnement non placés à gauche de la vue');
+      el('lock-sub').click();
+      assert(el('sub-placement').hidden && el('sub-lock-actions').hidden && el('sub-height').disabled && el('box-x').disabled, 'verrouillage incomplet');
+      assert(!doc.querySelector('.camera-tools').hidden && doc.querySelector('input[name="placement-tool"][value="view"]').checked, 'navigation masquée ou mode de déplacement conservé');
+      assert(canvas.getBoundingClientRect().left === bounds.left && canvas.getBoundingClientRect().width === bounds.width, 'la vue change de cadrage en masquant les outils');
       const before = ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join();
       for (const tool of ['move', 'raise', 'rotate']) {
         doc.querySelector('input[name="placement-tool"][value="' + tool + '"]').checked = true;
@@ -662,13 +667,29 @@
       assert(['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'sub verrouillé déplacé');
       pointer(canvas, 'pointerdown', 5, 5); pointer(canvas, 'pointerup', 5, 5);
       pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointerup', x, y);
-      assert(el('toggle-lock').getAttribute('aria-pressed') === 'true', 'verrouillage perdu après resélection');
-      el('toggle-lock').click();
-      assert(!el('box-z').disabled, 'déverrouillage sans effet');
+      assert(!el('sub-lock-actions').hidden && el('lock-sub').disabled && !el('unlock-sub').disabled && el('sub-placement').hidden, 'verrouillage perdu ou outils visibles après resélection');
+      el('unlock-sub').click();
+      assert(!el('box-z').disabled && !el('sub-placement').hidden && el('sub-lock-actions').hidden, 'déverrouillage sans effet');
       doc.querySelector('input[name="placement-tool"][value="move"]').checked = true;
       pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x + 10, y); pointer(canvas, 'pointerup', x + 10, y);
       assert(Number(el('box-x').value) !== 1200, 'sub déverrouillé immobile');
       input('box-x', 1200); el('view-reset').click();
+    });
+    test('sélection : choix contextuels fermés par Échap, clic ailleurs ou glissement', () => {
+      const canvas = el('scene'), scale = 780 / 9;
+      el('view-front').click();
+      doc.querySelector('input[name="placement-tool"][value="view"]').checked = true;
+      const x = 500 + (1.7 - 2) * scale, y = 355 - (.25 - 1.3) * Math.hypot(.42, .86) * scale;
+      pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointerup', x, y);
+      assert(!el('sub-lock-actions').hidden, 'choix absents au clic sur le sub');
+      doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      assert(el('sub-lock-actions').hidden && !el('sub-placement').hidden, 'Échap masque aussi les outils ou laisse les choix ouverts');
+      pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointerup', x, y);
+      el('frequency').dispatchEvent(new win.PointerEvent('pointerdown', { bubbles: true }));
+      assert(el('sub-lock-actions').hidden && !el('sub-placement').hidden, 'clic hors des choix sans effet');
+      pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x + 40, y); pointer(canvas, 'pointerup', x + 40, y);
+      assert(el('sub-lock-actions').hidden, 'glissement confondu avec clic');
+      el('view-reset').click();
     });
     test('hauteur visible : curseur dans toutes les vues et accès au glissement vertical', () => {
       el('view-top').click(); input('sub-height', .6);
@@ -750,7 +771,7 @@
         el('response-apply').click();
         assert(!el('response-dialog').open && el('driver-preset').value === 'Courbe personnalisée', 'correction non appliquée');
       });
-      el('toggle-lock').click();
+      el('lock-sub').click();
       const designed = await savedProject();
       test('interface : sauvegarde du caisson dessiné et tourné', () => {
         assert(designed && designed.version === 2 && designed.boxes[0].angle === 90 && designed.boxes[0].emitters[0].diameter === 30 && designed.boxes[0].locked === true, 'dessin, rotation ou verrouillage absent du fichier');
@@ -763,7 +784,7 @@
         test('interface : réouverture des sources multiples et des rotations', () => {
           assert(el('error').hidden && roundtrip && JSON.stringify(roundtrip) === JSON.stringify(designed), 'aller-retour JSON non fidèle');
           assert(el('emitter-select').options.length === 2 && el('box-angle').value === '90', 'sources ou rotation perdues');
-          assert(el('toggle-lock').getAttribute('aria-pressed') === 'true' && el('sub-height').disabled, 'verrouillage non restauré');
+          assert(el('lock-sub').getAttribute('aria-pressed') === 'true' && el('sub-height').disabled && el('sub-placement').hidden, 'verrouillage non restauré');
         });
         const grouped = JSON.parse(JSON.stringify(designed));
         grouped.room = RoomShape.normalize({ ...grouped.room, shape: 'l', notchX: 1, notchY: 2, roof: 'gable', eaveZ: 1.8 });
