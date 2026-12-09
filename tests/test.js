@@ -53,6 +53,34 @@
     const cancelled = Acoustics.pressure(s, a);
     assert(Math.hypot(cancelled.re, cancelled.im) < 1e-12, 'polarité ignorée au microphone');
   });
+  test('micro : recentrage dans un L et sous le toit sans déplacer une position valable', () => {
+    const room = RoomShape.normalize({ x: 4, y: 5, z: 2.6, q: 20, shape: 'l', notchX: 2, notchY: 2, roof: 'gable', eaveZ: 1 });
+    const m = { enabled: true, x: 3.5, y: 4.5, z: 2.4 };
+    const placed = RoomShape.placeMicrophone(room, [], m);
+    assert(placed.enabled && RoomShape.inside(room, placed.x, placed.y, placed.z) && placed.z < m.z, 'micro laissé dans le retrait ou au-dessus du toit');
+    assert(JSON.stringify(RoomShape.placeMicrophone(room, [], placed)) === JSON.stringify(placed), 'position valable modifiée');
+    const flat = RoomShape.placeMicrophone({ ...room, roof: 'flat' }, [], m);
+    assert(flat.z === m.z, 'hauteur abaissée sans nécessité');
+  });
+  test('micro : emplacement libre malgré un centre occupé, les rotations et un passage étroit', () => {
+    const room = RoomShape.normalize({ x: 4, y: 5, z: 2.6, q: 20 });
+    const m = { enabled: true, x: 10, y: 10, z: 1.2 };
+    const rotated = { x: 1.5, y: 2, z: 0, w: 1, d: 1, h: .5, angle: 45 };
+    const placed = RoomShape.placeMicrophone(room, [rotated], m);
+    assert(RoomShape.inside(room, placed.x, placed.y, placed.z) && Math.abs(placed.x - 2) + Math.abs(placed.y - 2.5) > Math.SQRT1_2, 'micro placé sur le caisson tourné');
+    const narrow = RoomShape.normalize({ ...room, x: 2, y: 2 });
+    const boxes = [{ ...rotated, x: 0, y: 0, w: .2, d: 2, angle: 0, arrayId: 1 }, { ...rotated, x: .201, y: 0, w: 1.799, d: 2, angle: 0, arrayId: 1 }];
+    const inGap = RoomShape.placeMicrophone(narrow, boxes, m);
+    assert(inGap.x > .2 && inGap.x < .201 && inGap.y > 0 && inGap.y < 2, 'passage libre manqué par la recherche');
+  });
+  test('micro : absence réelle de place signalée sans modifier les objets', () => {
+    const room = RoomShape.normalize({ x: 2, y: 2, z: 2, q: 20 });
+    const boxes = [{ x: 0, y: 0, z: 0, w: 1, d: 2, h: .5 }, { x: 1, y: 0, z: 0, w: 1, d: 2, h: .5 }];
+    const m = { enabled: true, x: 1, y: 1, z: 1.2 }, before = JSON.stringify([boxes, m]);
+    let failed = false;
+    try { RoomShape.placeMicrophone(room, boxes, m); } catch (error) { failed = /aucun emplacement au sol libre/.test(error.message); }
+    assert(failed && JSON.stringify([boxes, m]) === before, 'échec masqué ou objets déplacés');
+  });
   test('micro : validation de la capsule, du retrait et du toit', () => {
     const s = scene(); s.room = RoomShape.normalize({ ...s.room, shape: 'l', notchX: 2, notchY: 2, roof: 'gable', eaveZ: 1.8 });
     for (const point of [{ x: 3, y: 4, z: 1 }, { x: .1, y: 1, z: 2.5 }, { x: -1, y: 1, z: 1 }]) {
@@ -918,6 +946,44 @@
         el('response-file').dispatchEvent(new win.Event('change', { bubbles: true }));
         await read; await Promise.resolve();
       };
+      await testAsync('micro interface : pièce, dessin et activation recentrent sans perdre l’annulation', async () => {
+        const backup = await savedProject();
+        const configured = JSON.parse(JSON.stringify(backup));
+        configured.room = RoomShape.normalize({ ...configured.room, x: 4, y: 5, z: 2.6, shape: 'rectangle', roof: 'flat', notchX: 2, notchY: 2, eaveZ: 1 });
+        configured.boxes[0] = { ...configured.boxes[0], x: .5, y: 2, z: 0, angle: 45 };
+        configured.microphone = { enabled: true, x: 3.5, y: 4.5, z: 2.4 };
+        try {
+          await upload(JSON.stringify(configured));
+          el('edit-room').click(); change('room-shape', 'l');
+          const moved = await savedProject();
+          assert(el('error').hidden && RoomShape.inside(moved.room, moved.microphone.x, moved.microphone.y, moved.microphone.z), 'changement en L bloqué par le micro');
+          assert(Math.abs(moved.microphone.x - 1) + Math.abs(moved.microphone.y - 2.5) > Math.SQRT1_2, 'centre occupé par le sub non évité');
+          assert(JSON.stringify(moved.boxes) === JSON.stringify(configured.boxes), 'recentrage déplaçant un sub');
+          el('room-cancel').click();
+          assert(JSON.stringify(await savedProject()) === JSON.stringify(configured), 'annulation ne restaurant pas le micro');
+          el('edit-room').click(); change('room-shape', 'l'); change('room-roof', 'gable'); el('room-apply').click();
+          const applied = await savedProject();
+          assert(!el('room-dialog').open && el('error').hidden && applied.microphone.enabled && applied.microphone.z < 2.4, 'recentrage sous le toit non appliqué');
+          Acoustics.validate(applied);
+          input('frequency', 51);
+          assert(JSON.stringify((await savedProject()).microphone) === JSON.stringify(applied.microphone), 'anciens champs rétablissant la position invalide');
+          el('mic-enabled').checked = false; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
+          input('mic-x', 3500); input('mic-y', 4500); input('mic-z', 2400);
+          el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
+          assert(el('mic-enabled').checked && !el('mic-controls').hidden && el('error').hidden, 'activation refusée au lieu de replacer le micro');
+          Acoustics.validate(await savedProject());
+          await upload(JSON.stringify(configured));
+          el('edit-room').click(); el('draw-room').click(); input('drawing-w', 3000); el('drawing-apply').click();
+          const drawn = await savedProject();
+          assert(!el('drawing-dialog').open && drawn.room.x === 3 && drawn.microphone.x <= 3 && el('error').hidden, 'dessin de pièce bloqué par le micro');
+          el('room-cancel').click();
+          assert(JSON.stringify(await savedProject()) === JSON.stringify(configured), 'annulation du dessin ne restaurant pas le micro');
+        } finally {
+          if (el('drawing-dialog').open) el('drawing-cancel').click();
+          if (el('room-dialog').open) el('room-cancel').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
       el('edit-response').click(); el('response-add-filter').click();
       await uploadCsv('Frequence (Hz);dB\n100;0\n15;-6,5\n50;-2');
       test('éditeur réponse : import CSV éditable conservant les PEQ', () => {
@@ -1024,7 +1090,7 @@
       });
       await testAsync('micro interface : on/off, hauteur, déplacement sans déplacer le sub et JSON', async () => {
         changeUnit('mm');
-        assert(!el('mic-enabled').checked && el('mic-response').hidden, 'ancien projet activant le micro');
+        assert(!el('mic-enabled').checked && el('mic-response').hidden && el('mic-controls').hidden && el('mic-power-state').textContent === 'Off', 'ancien projet activant le micro ou affichant ses réglages');
         const finished = new Promise((resolve, reject) => {
           const observer = new win.MutationObserver(() => {
             if (/^86 points|Mesure impossible/.test(el('mic-status').textContent)) { observer.disconnect(); clearTimeout(timeout); resolve(el('mic-status').textContent); }
@@ -1034,7 +1100,7 @@
         });
         el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
         const status = await finished;
-        assert(/^86 points/.test(status) && !el('mic-response').hidden, status);
+        assert(/^86 points/.test(status) && !el('mic-response').hidden && !el('mic-controls').hidden && el('mic-power-state').textContent === 'On', status);
         input('mic-height', 1.5);
         assert(Number(el('mic-z').value) === 1500 && /1500 mm/.test(el('mic-height-value').textContent), 'hauteur micro sans effet');
         fieldUnit('mic-z', 'm'); assert(Number(el('mic-z').value) === 1.5, 'unité micro non indépendante');
@@ -1045,7 +1111,7 @@
         pointer(canvas, 'pointerdown', 500, 355); pointer(canvas, 'pointermove', 520, 355); pointer(canvas, 'pointerup', 520, 355);
         assert(Number(el('mic-x').value) > 2000 && ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'micro immobile ou sub déplacé à sa place');
         await upload(JSON.stringify(backup));
-        assert(el('mic-enabled').checked && Number(el('mic-z').value) === 1.5, 'position ou activation perdue au chargement');
+        assert(el('mic-enabled').checked && !el('mic-controls').hidden && el('mic-power-state').textContent === 'On' && Number(el('mic-z').value) === 1.5, 'position, activation ou réglages perdus au chargement');
         const micBefore = ['mic-x', 'mic-y', 'mic-z'].map(id => el(id).value).join(), camera = el('cube-faces').style.transform;
         pointer(canvas, 'pointerdown', 500, 355);
         pointer(canvas, 'pointermove', 550, 385, { ctrlKey: true }); pointer(canvas, 'pointerup', 550, 385);
@@ -1055,7 +1121,8 @@
         await upload(JSON.stringify(backup));
         el('mic-enabled').checked = false; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
         await new Promise(resolve => setTimeout(resolve, 400));
-        assert(el('mic-response').hidden && el('mic-status').textContent === 'Microphone désactivé.', 'mesure désactivée remplacée par un résultat obsolète');
+        assert(el('mic-response').hidden && el('mic-controls').hidden && el('mic-power-state').textContent === 'Off' && el('mic-status').textContent === 'Microphone désactivé.', 'réglages encore visibles ou mesure désactivée remplacée par un résultat obsolète');
+        assert(Number(el('mic-z').value) === 1.5, 'désactivation effaçant la hauteur configurée');
         el('view-reset').click();
       });
       await testAsync('micro numérique : balayage complet dans une pièce en L avec toit incliné', async () => {

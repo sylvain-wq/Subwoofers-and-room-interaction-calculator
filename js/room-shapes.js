@@ -51,6 +51,48 @@
     return true;
   }
   function maxBase(room, box) { return Math.min(...footprint(box).map(p => ceiling(room, p[0]))) - box.h; }
+  function placeMicrophone(room, boxes, microphone) {
+    const obstacles = boxes.map(footprint);
+    const side = (p, a, b) => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+    const free = p => inside(room, p.x, p.y, p.z)
+      && obstacles.every(poly => poly.some((a, i) => side([p.x, p.y], a, poly[(i + 1) % poly.length]) < -EPS));
+    if (free(microphone)) return microphone;
+    const center = [room.shape === 'l' ? (room.x - room.notchX) / 2 : room.x / 2, room.y / 2];
+    const at = ([x, y]) => ({ ...microphone, x, y, z: Math.min(microphone.z, ceiling(room, x)) });
+    if (free(at(center))) return at(center);
+    function clip(poly, a, b, keepInside) {
+      const result = [];
+      for (let i = 0; i < poly.length; i++) {
+        const p = poly[i], q = poly[(i + 1) % poly.length], d = side(p, a, b), e = side(q, a, b);
+        const pIn = keepInside ? d >= 0 : d <= 0, qIn = keepInside ? e >= 0 : e <= 0;
+        if (pIn) result.push(p);
+        if (pIn !== qIn) {
+          const t = d / (d - e);
+          result.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]);
+        }
+      }
+      return result;
+    }
+    let pieces = rectangles(room, 0, 0, room.x, room.y, 0).map(([x, y, X, Y]) => [[x, y], [X, y], [X, Y], [x, Y]]);
+    // Subtract convex footprints instead of sampling a grid that could miss narrow gaps.
+    for (const obstacle of obstacles) {
+      const remaining = [];
+      for (let piece of pieces) {
+        for (let i = 0; i < obstacle.length && piece.length; i++) {
+          const a = obstacle[i], b = obstacle[(i + 1) % obstacle.length];
+          const outside = clip(piece, a, b, false);
+          const area = outside.reduce((sum, p, j) => { const q = outside[(j + 1) % outside.length]; return sum + p[0] * q[1] - q[0] * p[1]; }, 0);
+          if (Math.abs(area) > EPS) remaining.push(outside);
+          piece = clip(piece, a, b, true);
+        }
+      }
+      pieces = remaining;
+    }
+    const candidates = pieces.map(poly => at([0, 1].map(axis => poly.reduce((sum, p) => sum + p[axis], 0) / poly.length))).filter(free);
+    candidates.sort((a, b) => Math.hypot(a.x - center[0], a.y - center[1]) - Math.hypot(b.x - center[0], b.y - center[1]));
+    if (!candidates.length) throw new Error('Microphone : aucun emplacement au sol libre des caissons. Déplacez un sub ou agrandissez la pièce.');
+    return candidates[0];
+  }
   function roofEdges(room) {
     const outline = polygon(room), edges = [];
     for (let i = 0; i < outline.length; i++) {
@@ -80,5 +122,5 @@
     if (right > cutX && y < cutY) result.push([Math.max(left, cutX), y, right, Math.min(Y, cutY)]);
     return result;
   }
-  root.RoomShape = { tolerance: EPS, normalize, validate, irregular, polygon, ceiling, inside, footprint, overlap, containsBox, maxBase, roofEdges, rectangles };
+  root.RoomShape = { tolerance: EPS, normalize, validate, irregular, polygon, ceiling, inside, footprint, overlap, containsBox, maxBase, placeMicrophone, roofEdges, rectangles };
 })(globalThis);

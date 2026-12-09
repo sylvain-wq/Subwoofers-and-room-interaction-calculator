@@ -183,6 +183,8 @@
   }
   function updatePlacement() {
     const m = state.microphone;
+    $('mic-controls').hidden = !m.enabled;
+    $('mic-power-state').textContent = m.enabled ? 'On' : 'Off';
     $('mic-height').max = RoomShape.ceiling(state.room, m.x);
     $('mic-height').value = m.z;
     $('mic-height-value').textContent = formatLength(m.z, 'mic-z');
@@ -221,14 +223,19 @@
     next.room.shape = $('room-shape').value; next.room.roof = $('room-roof').value;
     const previous = state.boxes[selected], grouped = box && Assemblies.members(state.boxes, selected).length > 1;
     if (grouped && ['w', 'd', 'h'].some(key => box[key] !== previous[key])) throw new Error('Détachez ce sub avant de changer ses dimensions.');
-    Acoustics.validate(next, formatLength);
+    const relocateMicrophone = next.microphone.enabled && (!state.microphone.enabled
+      || ['x', 'y', 'z', 'shape', 'roof', 'notchX', 'notchY', 'eaveZ'].some(key => next.room[key] !== state.room[key]));
+    Acoustics.validate(relocateMicrophone ? { ...next, microphone: { ...next.microphone, enabled: false } } : next, formatLength);
     if (box && ['x', 'y', 'z', 'angle'].some(key => box[key] !== previous[key])) next.boxes = Assemblies.place(state.boxes, selected, box, next.room);
+    if (relocateMicrophone) next.microphone = RoomShape.placeMicrophone(next.room, next.boxes, next.microphone);
     Acoustics.validate(next, formatLength);
     return next;
   }
   function commit() {
     try {
+      const microphoneValues = ['x', 'y', 'z'].map(key => readLength('mic-' + key, state.microphone[key]));
       state = readForm();
+      ['x', 'y', 'z'].forEach((key, i) => { if (state.microphone[key] !== microphoneValues[i]) writeLength('mic-' + key, state.microphone[key]); });
       lengthIds.forEach(id => { displayed[id] = $(id).value; });
       $('frequency-value').textContent = state.frequency + ' Hz';
       $('slice').max = displayLength(state.room.z, 'slice');

@@ -36,15 +36,29 @@
       </section>
       <section aria-labelledby="mic-title">
         <h3 id="mic-title">Microphone de mesure</h3>
-        <label class="check"><input id="mic-enabled" type="checkbox"> Micro omnidirectionnel activé</label>
-        <div class="fields two">
-          <label>Position micro X<input id="mic-x" type="number" min="0" max="15" step="any"></label>
-          <label>Position micro Y<input id="mic-y" type="number" min="0" max="15" step="any"></label>
+        <div class="scene-card mic-card">
+          <svg class="object-icon mic-icon" viewBox="0 0 100 90" aria-hidden="true">
+            <rect x="37" y="7" width="26" height="48" rx="13" fill="#243f46" stroke="currentColor" stroke-width="3"/>
+            <path d="M43 19h14m-14 8h14m-14 8h14M28 38v7a22 22 0 0 0 44 0v-7M50 67v15M35 83h30" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+          <div class="mic-power">
+            <strong>Micro omnidirectionnel</strong>
+            <label class="mic-switch">
+              <input id="mic-enabled" type="checkbox" role="switch" aria-label="Micro omnidirectionnel" aria-controls="mic-controls">
+              <span id="mic-power-state" aria-hidden="true">Off</span>
+            </label>
+          </div>
         </div>
-        <label>Hauteur de la capsule<input id="mic-z" type="number" min="0" max="8" step="any"></label>
-        <label for="mic-height">Régler la hauteur du micro <output id="mic-height-value"></output></label>
-        <input id="mic-height" type="range" min="0" step="0.001" value="1.2">
-        <small>Un seul micro. Glissez sa capsule bleue dans la vue pour le placer ; réglez sa hauteur ici. Désactivé, il est masqué et sa courbe n'est plus calculée.</small>
+        <div id="mic-controls" hidden>
+          <div class="fields two">
+            <label>Position micro X<input id="mic-x" type="number" min="0" max="15" step="any"></label>
+            <label>Position micro Y<input id="mic-y" type="number" min="0" max="15" step="any"></label>
+          </div>
+          <label>Hauteur de la capsule<input id="mic-z" type="number" min="0" max="8" step="any"></label>
+          <label for="mic-height">Régler la hauteur du micro <output id="mic-height-value"></output></label>
+          <input id="mic-height" type="range" min="0" step="0.001" value="1.2">
+          <small>Un seul micro. Glissez sa capsule bleue dans la vue pour le placer ; réglez sa hauteur ici. Désactivé, il est masqué et sa courbe n'est plus calculée.</small>
+        </div>
       </section>
       <dialog id="room-dialog" aria-labelledby="room-dialog-title">
         <h2 id="room-dialog-title">Modifier la pièce</h2>
@@ -118,7 +132,16 @@
       <div class="viewer-heading"><div><div class="eyebrow">Visualisation interactive</div><h2>Pièce &amp; carte sonore</h2></div><span class="badge">3D · 15–100 Hz</span></div>
       <div class="frequency">
         <label for="frequency">Fréquence <output id="frequency-value"></output></label>
-        <input id="frequency" type="range" min="15" max="100" step="1">
+        <div class="frequency-slider">
+          <input id="frequency" type="range" min="15" max="100" step="1">
+          <div class="frequency-scale" aria-hidden="true">
+            <span style="--frequency:15">15</span><span style="--frequency:20">20</span>
+            <span style="--frequency:30">30</span><span style="--frequency:40">40</span>
+            <span style="--frequency:50">50</span><span style="--frequency:60">60</span>
+            <span style="--frequency:70">70</span><span style="--frequency:80">80</span>
+            <span style="--frequency:90">90</span><span style="--frequency:100">100</span>
+          </div>
+        </div>
         <label id="slice-control" hidden>Hauteur de la coupe Z<input id="slice" type="number" min="0" step="0.05"></label>
       </div>
       <div class="heatmap-controls">

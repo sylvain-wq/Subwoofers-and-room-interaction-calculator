@@ -34,7 +34,13 @@
     ids.forEach(id => { shown[id] = $(id).value; });
   }
   function check() {
-    try { Acoustics.validate(draft); error(''); return true; }
+    try {
+      if (kind === 'room' && draft.microphone && draft.microphone.enabled) {
+        Acoustics.validate({ ...draft, microphone: { ...draft.microphone, enabled: false } });
+        draft.microphone = RoomShape.placeMicrophone(draft.room, draft.boxes, draft.microphone);
+      }
+      Acoustics.validate(draft); error(''); return true;
+    }
     catch (e) { error(e.message); return false; }
   }
   function fill() {
