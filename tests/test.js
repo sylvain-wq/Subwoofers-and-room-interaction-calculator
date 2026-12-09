@@ -32,6 +32,14 @@
       assert(rejected, 'fréquence invalide acceptée : ' + f);
     }
   });
+  test('pièce vide : projet valide, aucune carte acoustique inventée', () => {
+    const s = scene(); s.boxes = [];
+    Acoustics.validate(s);
+    for (const calculate of [Acoustics.calculate, Acoustics.calculateVolume]) {
+      let rejected = false; try { calculate(s); } catch (error) { rejected = /Ajoutez un subwoofer/.test(error.message); }
+      assert(rejected, 'calcul sans source présenté comme une carte valide');
+    }
+  });
   test('réponse plate par défaut : gain, retard et polarité restent appliqués', () => {
     const d = scene().boxes[0].driver; d.response = SubResponse.flat();
     for (const f of [15, 35, 100]) {
@@ -275,10 +283,14 @@
     const changeUnit = value => { const radio = doc.querySelector('input[name="unit-system"][value="' + (value === 'mm' ? 'metric' : 'imperial') + '"]'); radio.checked = true; radio.dispatchEvent(new win.Event('change', { bubbles: true })); };
     const fieldUnit = (id, value) => { el(id + '-unit').value = value; el(id + '-unit').dispatchEvent(new win.Event('change', { bubbles: true })); };
     const change = (id, value) => { el(id).value = value; el(id).dispatchEvent(new win.Event('change', { bubbles: true })); };
-    function pointer(canvas, type, x, y) {
+    const key = (name, options = {}, target = el('scene')) => {
+      const event = new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...options });
+      target.dispatchEvent(event); return event;
+    };
+    function pointer(canvas, type, x, y, options = {}) {
       const rect = canvas.getBoundingClientRect();
       canvas.setPointerCapture = () => {};
-      canvas.dispatchEvent(new win.PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: rect.left + x * rect.width / canvas.width, clientY: rect.top + y * rect.height / canvas.height }));
+      canvas.dispatchEvent(new win.PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: rect.left + x * rect.width / canvas.width, clientY: rect.top + y * rect.height / canvas.height, ...options }));
     }
     test('scène : pièce unique de 12 × 15 × 8 pieds et liste S1', () => {
       assert(near(Number(el('room-x').value), 3657.6, 1e-8) && Number(el('room-y').value) === 4572 && Number(el('room-z').value) === 2438.4, 'dimensions par défaut incorrectes');
@@ -353,6 +365,9 @@
       assert(el('box-select').options.length === 2 && el('box-select').value === '1', 'duplication rapide absente');
       el('attach-array').click();
       assert(/Array A/.test(el('selection-status').textContent) && !el('detach-array').disabled, 'array non attaché');
+      el('view-top').click(); key('ArrowRight'); change('box-select', 0);
+      assert(near(Number(el('box-x').value), 310, 1e-6), 'clavier sans effet sur tout le groupe');
+      key('ArrowLeft'); change('box-select', 1); el('view-reset').click();
       el('draw-box').click();
       assert(el('drawing-w').disabled, 'redimensionnement isolé possible dans un array');
       el('drawing-cancel').click();
@@ -620,7 +635,7 @@
       assert(canvas.toDataURL() !== initial, 'panoramique sans effet');
       el('view-reset').click();
       doc.querySelector('input[name="placement-tool"][value="view"]').checked = true;
-      pointer(canvas, 'pointerdown', 5, 5); pointer(canvas, 'pointermove', 5, 100); pointer(canvas, 'pointerup', 5, 100);
+      pointer(canvas, 'pointerdown', 5, 5, { ctrlKey: true }); pointer(canvas, 'pointermove', 5, 100, { ctrlKey: true }); pointer(canvas, 'pointerup', 5, 100, { ctrlKey: true });
       assert(canvas.toDataURL() !== initial, 'orbite verticale sans effet');
       for (const id of ['view-top', 'view-side', 'view-iso']) { el(id).click(); assert(el('error').hidden, 'vue invalide'); }
       el('view-reset').click();
@@ -634,14 +649,27 @@
         doc.querySelector('input[name="placement-tool"][value="view"]').checked = true;
         if (locked) el('lock-sub').click();
         const image = canvas.toDataURL(), x = 500 + (1.7 - 2) * scale, y = 355 - (.25 - 1.3) * Math.hypot(.42, .86) * scale;
-        pointer(canvas, 'pointerdown', x, y);
-        pointer(canvas, 'pointermove', x + 120, y - 45); pointer(canvas, 'pointerup', x + 120, y - 45);
+        pointer(canvas, 'pointerdown', x, y, { ctrlKey: true });
+        pointer(canvas, 'pointermove', x + 120, y - 45, { ctrlKey: true }); pointer(canvas, 'pointerup', x + 120, y - 45, { ctrlKey: true });
         assert(canvas.toDataURL() !== image, 'caméra immobile depuis le sub');
         assert(doc.querySelector('input[name="placement-tool"][value="view"]').checked, 'orbite remplacée par déplacement');
         assert(['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'position ou angle du sub changé par la caméra');
         if (locked) el('unlock-sub').click();
       }
       el('view-reset').click();
+    });
+    test('navigation : Ctrl obligatoire et relâchement arrêtant immédiatement la rotation de vue', () => {
+      const canvas = el('scene');
+      doc.querySelector('input[name="placement-tool"][value="view"]').checked = true;
+      pointer(canvas, 'pointerdown', 5, 5); pointer(canvas, 'pointerup', 5, 5);
+      const initial = canvas.toDataURL();
+      pointer(canvas, 'pointerdown', 5, 5); pointer(canvas, 'pointermove', 100, 60); pointer(canvas, 'pointerup', 100, 60);
+      assert(canvas.toDataURL() === initial, 'vue tournée sans Ctrl');
+      pointer(canvas, 'pointerdown', 5, 5, { ctrlKey: true }); pointer(canvas, 'pointermove', 100, 60, { ctrlKey: true });
+      const turned = canvas.toDataURL(); assert(turned !== initial, 'Ctrl ne permet pas de tourner la vue');
+      pointer(canvas, 'pointermove', 200, 100);
+      assert(canvas.toDataURL() === turned, 'vue tournant après relâchement de Ctrl');
+      pointer(canvas, 'pointerup', 200, 100); el('view-reset').click();
     });
     test('sélection : clic dans le vide puis resélection et verrouillage du sub', () => {
       const canvas = el('scene'), scale = 780 / 9;
@@ -702,6 +730,35 @@
       pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x, y - 20); pointer(canvas, 'pointerup', x, y - 20);
       assert(Number(el('box-z').value) > 600 && el('error').hidden, 'vue de dessus non remplacée pour glissement vertical');
       input('sub-height', 0); el('view-reset').click();
+    });
+    test('clavier : déplacements, hauteur et arrêt aux limites sans blocage', () => {
+      el('view-top').click();
+      const tool = doc.querySelector('input[name="placement-tool"][value="move"]'); tool.checked = true; tool.focus();
+      assert(key('ArrowRight', {}, tool).defaultPrevented && tool.checked, 'la flèche change le bouton radio au lieu de déplacer le sub');
+      key('ArrowDown', { shiftKey: true });
+      assert(near(Number(el('box-x').value), 1210, 1e-6) && near(Number(el('box-y').value), 1300, 1e-6), 'pas de 1 cm ou Maj de 10 cm incorrect');
+      el('view-front').click(); key('ArrowUp');
+      assert(near(Number(el('box-z').value), 10, 1e-6), 'flèche verticale sans effet en vue Face');
+      input('box-x', 3000); key('ArrowRight');
+      assert(near(Number(el('box-x').value), 3000, 1e-6) && el('error').hidden, 'mur franchi au clavier');
+      key('ArrowLeft');
+      assert(near(Number(el('box-x').value), 2990, 1e-6) && el('error').hidden, 'retour du mur bloqué');
+      input('box-x', 1200); input('box-y', 1200); input('box-z', 0); el('view-reset').click();
+    });
+    test('clavier : pas de déplacement ni suppression pendant la saisie, verrouillé ou désélectionné', () => {
+      const before = ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join(), count = el('sub-list').children.length;
+      for (const target of [el('box-x'), el('heatmap-mode'), el('sub-height')]) {
+        assert(!key('ArrowRight', {}, target).defaultPrevented && !key('Delete', {}, target).defaultPrevented, 'raccourci interceptant une saisie');
+      }
+      el('sub-list').querySelector('button').click();
+      assert(!key('Delete').defaultPrevented && !key('ArrowUp').defaultPrevented, 'raccourci actif dans une fenêtre');
+      el('sub-cancel').click(); el('lock-sub').click();
+      key('ArrowRight'); key('Delete'); el('unlock-sub').click();
+      pointer(el('scene'), 'pointerdown', 5, 5); pointer(el('scene'), 'pointerup', 5, 5);
+      key('ArrowRight'); key('Delete'); change('box-select', 0);
+      assert(!key('Delete', { ctrlKey: true }).defaultPrevented && !key('ArrowUp', { isComposing: true }).defaultPrevented, 'raccourci système ou composition intercepté');
+      assert(el('sub-list').children.length === count && ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'sub protégé déplacé ou supprimé');
+      el('view-reset').click();
     });
     setTimeout(async () => {
       test('interface : calcul affiché', () => assert(/modes/.test(el('calculation-status').textContent), el('calculation-status').textContent));
@@ -806,6 +863,27 @@
           assert(JSON.stringify(roundtrip) === JSON.stringify(grouped), 'array ou géométrie non sauvegardé fidèlement');
         });
       }
+      await testAsync('clavier : suppression du seul membre choisi, pièce vide, JSON et recréation', async () => {
+        const backup = await savedProject();
+        while (el('sub-list').children.length) {
+          change('box-select', 0); if (!el('unlock-sub').disabled) el('unlock-sub').click();
+          const count = el('sub-list').children.length;
+          key('Delete');
+          assert(el('sub-list').children.length === count - 1, 'suppression du sub choisi impossible');
+          key('Delete', { repeat: true });
+          assert(el('sub-list').children.length === count - 1, 'suppression répétée des subs voisins');
+        }
+        assert(el('sub-placement').hidden && /Pièce vide/.test(el('calculation-status').textContent) && el('error').hidden, 'pièce vide mal gérée');
+        const empty = await savedProject(); assert(empty.boxes.length === 0, 'JSON vide impossible');
+        await upload(JSON.stringify(empty));
+        el('edit-room').click(); el('draw-room').click(); el('drawing-apply').click(); el('room-apply').click();
+        assert(el('error').hidden && !el('room-dialog').open, 'pièce vide non éditable');
+        el('add').click(); el('sub-cancel').click();
+        assert(el('sub-list').children.length === 0, 'création annulée dans la pièce vide conservée');
+        el('add').click(); el('sub-apply').click();
+        assert(el('sub-list').children.length === 1 && !el('sub-placement').hidden && el('error').hidden, 'recréation impossible');
+        await upload(JSON.stringify(backup));
+      });
       const imported = scene(); imported.room.q = 44; imported.boxes[0].driver.x = .123456789123;
       changeUnit('in');
       await upload(JSON.stringify(imported));

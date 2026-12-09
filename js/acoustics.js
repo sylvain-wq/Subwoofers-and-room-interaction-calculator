@@ -23,7 +23,7 @@
     number(s.frequency, 15, 100, 'Fréquence');
     if (!Number.isInteger(s.frequency)) throw new Error('La fréquence doit être un nombre entier de Hz.');
     length(s.slice, 0, r.z, 'Hauteur de carte', 'slice');
-    if (s.boxes.length < 1 || s.boxes.length > 8) throw new Error('Le projet doit contenir de 1 à 8 caissons.');
+    if (s.boxes.length > 8) throw new Error('Le projet peut contenir de 0 à 8 caissons.');
     s.boxes.forEach((b, i) => {
       const name = 'S' + (i + 1);
       if (!b || !b.driver) throw new Error(name + ' : données manquantes.');
@@ -114,11 +114,13 @@
   }
   function calculate(s, cancelled) {
     validate(s);
+    if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
     if (RoomShape.irregular(s.room)) return NumericalAcoustics.calculate(s, false, cancelled);
     return calculateGrid(s, NX, NY, [s.slice]);
   }
   function calculateVolume(s, cancelled) {
     validate(s);
+    if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
     if (RoomShape.irregular(s.room)) return NumericalAcoustics.calculate(s, true, cancelled);
     return calculateGrid(s, 20, 16, Array.from({ length: 12 }, (_, i) => (i + .5) * s.room.z / 12));
   }

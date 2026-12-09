@@ -85,7 +85,7 @@
   function openSettings(kind, creating = false, preserveForm = false) {
     lockChoices = false;
     editSnapshot = { state: clone(state), selected, emitterSelected, sceneSelected };
-    sceneSelected = true;
+    sceneSelected = creating || state.boxes.length > 0;
     if (creating) {
       const b = defaultBox();
       b.x = Math.min(state.room.x - b.w, .3 + state.boxes.length * .6);
@@ -135,9 +135,11 @@
   }
   function fill() {
     const box = state.boxes[selected];
-    emitterSelected = Math.min(emitterSelected, box.emitters.length - 1);
-    const emitter = box.emitters[emitterSelected];
+    if (!box) sceneSelected = false;
+    else emitterSelected = Math.min(emitterSelected, box.emitters.length - 1);
+    const emitter = box ? box.emitters[emitterSelected] : null;
     for (const [id, [group, key]] of Object.entries(fields)) {
+      if (group !== 'room' && !box) { $(id).value = ''; continue; }
       const element = $(id), value = (group === 'room' ? state.room : group === 'box' ? box : group === 'emitter' ? emitter : box.driver)[key];
       if (element.type === 'checkbox') element.checked = value;
       else if (lengthIds.includes(id)) writeLength(id, value);
@@ -150,19 +152,19 @@
     state.boxes.forEach((_, i) => { const option = document.createElement('option'); option.value = i; option.textContent = 'S' + (i + 1); select.appendChild(option); });
     select.value = selected;
     $('emitter-select').replaceChildren();
-    box.emitters.forEach((source, i) => {
+    if (box) box.emitters.forEach((source, i) => {
       const option = document.createElement('option'); option.value = i;
       option.textContent = (i + 1) + ' — ' + source.diameter + ' po · ' + RoomGeometry.faceNames[source.face];
       $('emitter-select').appendChild(option);
     });
     $('emitter-select').value = emitterSelected;
-    $('emitter-face').value = emitter.face; $('emitter-diameter').value = emitter.diameter;
+    $('emitter-face').value = emitter ? emitter.face : ''; $('emitter-diameter').value = emitter ? emitter.diameter : '';
     $('room-shape').value = state.room.shape; $('room-roof').value = state.room.roof;
     updateShapeControls();
-    const response = box.driver.response;
-    $('driver-preset').value = !response || response.mode === 'sealed' ? 'Caisson clos (Fc / Qtc)' : response.mode === 'flat' ? 'Base plate (0 dB)' : 'Courbe personnalisée';
-    $('response-summary').textContent = response ? response.points.length + ' point(s) · ' + response.filters.length + ' filtre(s) PEQ' + (response.eqEnabled ? '' : ' (désactivés)') : 'Ancien projet : réponse scellée conservée.';
-    $('remove').disabled = state.boxes.length === 1;
+    const response = box ? box.driver.response : null;
+    $('driver-preset').value = !box ? '' : !response || response.mode === 'sealed' ? 'Caisson clos (Fc / Qtc)' : response.mode === 'flat' ? 'Base plate (0 dB)' : 'Courbe personnalisée';
+    $('response-summary').textContent = !box ? '' : response ? response.points.length + ' point(s) · ' + response.filters.length + ' filtre(s) PEQ' + (response.eqEnabled ? '' : ' (désactivés)') : 'Ancien projet : réponse scellée conservée.';
+    for (const id of ['remove', 'draw-box', 'edit-response']) $(id).disabled = !box;
     $('add').disabled = state.boxes.length === 8;
     fillSceneList();
     updatePlacement();
@@ -172,20 +174,20 @@
     $('eave-control').hidden = $('room-roof').value !== 'gable';
   }
   function updatePlacement() {
-    const b = state.boxes[selected], locked = Assemblies.locked(state.boxes, selected), heights = Assemblies.heights(state.boxes, selected, state.room);
+    const b = state.boxes[selected], locked = !b || Assemblies.locked(state.boxes, selected), heights = b ? Assemblies.heights(state.boxes, selected, state.room) : null;
     $('sub-placement').hidden = !sceneSelected || locked;
     $('sub-movement-tools').disabled = !sceneSelected || locked;
     $('sub-lock-actions').hidden = !sceneSelected || !lockChoices;
-    $('sub-lock-title').textContent = 'S' + (selected + 1) + (b.arrayId ? ' · Array A' + b.arrayId : '');
+    $('sub-lock-title').textContent = b ? 'S' + (selected + 1) + (b.arrayId ? ' · Array A' + b.arrayId : '') : '';
     $('lock-sub').disabled = locked;
     $('unlock-sub').disabled = !locked;
     $('lock-sub').setAttribute('aria-pressed', String(locked));
     $('unlock-sub').setAttribute('aria-pressed', String(!locked));
     $('raise-sub').disabled = locked;
     $('sub-height').disabled = locked;
-    $('sub-height').min = heights.min; $('sub-height').max = heights.max;
-    $('sub-height').value = b.z;
-    $('sub-height-value').textContent = formatLength(b.z, 'box-z');
+    $('sub-height').min = heights ? heights.min : 0; $('sub-height').max = heights ? heights.max : 0;
+    $('sub-height').value = b ? b.z : 0;
+    $('sub-height-value').textContent = b ? formatLength(b.z, 'box-z') : '';
     for (const id of ['box-x', 'box-y', 'box-z', 'box-angle']) $(id).disabled = locked;
     $('duplicate-sub').disabled = state.boxes.length >= 8;
     $('detach-array').disabled = Assemblies.members(state.boxes, selected).length < 2;
@@ -193,18 +195,21 @@
   function readForm() {
     const next = clone(state), box = next.boxes[selected];
     for (const [id, [group, key]] of Object.entries(fields)) {
+      if (group !== 'room' && !box) continue;
       const element = $(id), target = group === 'room' ? next.room : group === 'box' ? box : group === 'emitter' ? box.emitters[emitterSelected] : box.driver;
       target[key] = element.type === 'checkbox' ? element.checked : lengthIds.includes(id) ? readLength(id, target[key]) : element.valueAsNumber;
     }
-    box.emitters[emitterSelected].diameter = Number($('emitter-diameter').value);
-    box.emitters[emitterSelected].face = $('emitter-face').value;
+    if (box) {
+      box.emitters[emitterSelected].diameter = Number($('emitter-diameter').value);
+      box.emitters[emitterSelected].face = $('emitter-face').value;
+    }
     next.frequency = $('frequency').valueAsNumber;
     next.slice = readLength('slice', next.slice);
     next.room.shape = $('room-shape').value; next.room.roof = $('room-roof').value;
-    const previous = state.boxes[selected], grouped = Assemblies.members(state.boxes, selected).length > 1;
+    const previous = state.boxes[selected], grouped = box && Assemblies.members(state.boxes, selected).length > 1;
     if (grouped && ['w', 'd', 'h'].some(key => box[key] !== previous[key])) throw new Error('Détachez ce sub avant de changer ses dimensions.');
     Acoustics.validate(next, formatLength);
-    if (['x', 'y', 'z', 'angle'].some(key => box[key] !== previous[key])) next.boxes = Assemblies.place(state.boxes, selected, box, next.room);
+    if (box && ['x', 'y', 'z', 'angle'].some(key => box[key] !== previous[key])) next.boxes = Assemblies.place(state.boxes, selected, box, next.room);
     Acoustics.validate(next, formatLength);
     return next;
   }
@@ -227,8 +232,9 @@
     clearTimeout(timer);
     const request = ++calculation;
     map = null;
-    $('calculation-status').textContent = 'Calcul en cours…';
+    $('calculation-status').textContent = state.boxes.length ? 'Calcul en cours…' : 'Pièce vide : créez un subwoofer pour afficher la carte sonore.';
     draw();
+    if (!state.boxes.length) return;
     timer = setTimeout(async () => {
       try {
         const volume = $('heatmap-mode').value === 'volume';
@@ -434,11 +440,12 @@
   });
   canvas.addEventListener('pointerdown', event => {
     if ((event.button !== 0 && event.button !== 1) || !commit()) return;
+    canvas.focus({ preventScroll: true });
     const pos = pointer(event), hit = hitBox(pos);
     lockChoices = false;
     updatePlacement();
     pendingSubClick = event.button === 0 && hit ? { start: pos, index: hit.i } : null;
-    let tool = event.button === 1 ? 'pan' : document.querySelector('input[name="placement-tool"]:checked').value;
+    let tool = event.button === 1 ? 'pan' : event.ctrlKey ? 'view' : document.querySelector('input[name="placement-tool"]:checked').value;
     if (tool === 'pan') {
       if (!hit && event.button === 0) { sceneSelected = false; fillSceneList(); draw(); }
       event.preventDefault();
@@ -460,6 +467,7 @@
       document.querySelector('input[name="placement-tool"][value="view"]').checked = true;
       fillSceneList(); draw();
     }
+    if (tool === 'view' && !event.ctrlKey) { drag = null; return; }
     drag = { start: pos, yaw, elevation, tool, boxes: clone(state.boxes), box: hit && tool !== 'view' ? clone(state.boxes[selected]) : null };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -470,6 +478,7 @@
     const dx = pos[0] - drag.start[0], dy = pos[1] - drag.start[1];
     if (drag.tool === 'pan') { pan = [drag.pan[0] + dx, drag.pan[1] + dy]; draw(); return; }
     if (!drag.box) {
+      if (!event.ctrlKey) { drag = null; return; }
       yaw = drag.yaw + dx / 250;
       elevation = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, drag.elevation - dy / 250));
       draw(); return;
@@ -517,19 +526,39 @@
   });
   canvas.addEventListener('pointercancel', () => { drag = null; pendingSubClick = null; });
   canvas.addEventListener('lostpointercapture', () => { drag = null; pendingSubClick = null; });
+  document.addEventListener('keyup', event => { if (event.key === 'Control' && drag && drag.tool === 'view') drag = null; });
   document.addEventListener('pointerdown', event => {
     if (event.target === canvas || $('sub-lock-actions').contains(event.target)) return;
     lockChoices = false; updatePlacement();
   });
   document.addEventListener('keydown', event => {
-    if (event.key === 'Escape') { lockChoices = false; updatePlacement(); }
+    if (event.key === 'Escape') { lockChoices = false; updatePlacement(); return; }
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete'].includes(event.key)
+      || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || drag
+      || (event.target instanceof Element && event.target.closest('input:not([name="placement-tool"]), select, textarea, [contenteditable]:not([contenteditable="false"])'))
+      || document.querySelector('dialog[open]') || !sceneSelected || Assemblies.locked(state.boxes, selected)) return;
+    event.preventDefault();
+    if (event.key === 'Delete') { if (!event.repeat) removeSelected(true); return; }
+    if (!commit()) return;
+    drag = null; pendingSubClick = null; lockChoices = false;
+    const step = event.shiftKey ? .1 : .01, b = clone(state.boxes[selected]), c = Math.cos(yaw), s = Math.sin(yaw);
+    const horizontal = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
+    const vertical = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0;
+    b.x += c * horizontal; b.y -= s * horizontal;
+    if (Math.abs(Math.sin(elevation)) < .02 || document.querySelector('input[name="placement-tool"][value="raise"]').checked) b.z -= vertical;
+    else { b.x += s * vertical * Math.sign(elevation); b.y += c * vertical * Math.sign(elevation); }
+    try {
+      const placed = Assemblies.place(state.boxes, selected, b, state.room, true);
+      Acoustics.validate({ ...state, boxes: placed }, formatLength);
+      state.boxes = placed; showError(''); fill(); schedule();
+    } catch (error) { showError(error.message); }
   });
   function setLocked(next) {
     if (!sceneSelected || !commit()) return;
     drag = null; pendingSubClick = null; lockChoices = false;
     Assemblies.members(state.boxes, selected).forEach(i => { state.boxes[i].locked = next; });
     document.querySelector('input[name="placement-tool"][value="' + (next ? 'view' : 'move') + '"]').checked = true;
-    fill(); draw();
+    fill(); draw(); canvas.focus({ preventScroll: true });
   }
   $('lock-sub').addEventListener('click', () => setLocked(true));
   $('unlock-sub').addEventListener('click', () => setLocked(false));
@@ -562,7 +591,10 @@
   $('view-reset').addEventListener('click', () => {
     drag = null; yaw = -.55; elevation = defaultElevation; zoom = 1; pan = [0, 0]; showError(''); draw();
   });
-  document.querySelectorAll('input[name="placement-tool"]').forEach(input => input.addEventListener('change', () => { drag = null; draw(); }));
+  document.querySelectorAll('input[name="placement-tool"]').forEach(input => {
+    input.addEventListener('click', () => canvas.focus({ preventScroll: true }));
+    input.addEventListener('change', () => { drag = null; draw(); canvas.focus({ preventScroll: true }); });
+  });
   $('heatmap-mode').addEventListener('change', () => {
     const volume = $('heatmap-mode').value === 'volume';
     $('slice-control').hidden = volume; $('opacity-control').hidden = !volume;
@@ -611,12 +643,14 @@
     if (!commit() || state.boxes.length >= 8) return;
     openSettings('sub', true);
   });
-  $('remove').addEventListener('click', () => {
-    if (!commit() || state.boxes.length <= 1) return;
+  function removeSelected(deselect = false) {
+    if (!state.boxes[selected] || !commit()) return;
     state.boxes = Assemblies.detach(state.boxes, selected);
-    state.boxes.splice(selected, 1); selected = Math.min(selected, state.boxes.length - 1); emitterSelected = 0;
+    state.boxes.splice(selected, 1); selected = Math.max(0, Math.min(selected, state.boxes.length - 1)); emitterSelected = 0;
+    sceneSelected = !deselect && state.boxes.length > 0; lockChoices = false; drag = null; pendingSubClick = null;
     editSnapshot = null; $('sub-dialog').close(); fill(); schedule();
-  });
+  }
+  $('remove').addEventListener('click', () => removeSelected());
   for (const [id, action] of [['duplicate-sub', 'duplicate'], ['attach-array', 'attach'], ['detach-array', 'detach']]) $(id).addEventListener('click', () => {
     if (!sceneSelected || !commit()) return;
     try {
@@ -645,7 +679,8 @@
         box.emitters = RoomGeometry.emitters(box);
         delete box.driver.x; delete box.driver.z;
       });
-      next.version = 2; state = next; selected = 0; sceneSelected = true; emitterSelected = 0; showError(''); fill(); schedule();
+      next.version = 2; state = next; selected = 0; sceneSelected = next.boxes.length > 0; emitterSelected = 0;
+      drag = null; pendingSubClick = null; lockChoices = false; showError(''); fill(); schedule();
     } catch (error) { showError('Impossible d’ouvrir le projet : ' + error.message); }
     event.target.value = '';
   });
