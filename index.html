@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Positionnement de caissons de grave en pièce</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="header">
+    <div class="eyebrow">Acoustique · Simulation expérimentale</div>
+    <h1>Positionnement de caissons de grave en pièce</h1>
+    <p>Explorez l'influence du placement et des modes d'une pièce d'écoute.</p>
+    <p class="notice">Modèle simplifié : les résultats sont relatifs et ne remplacent pas une mesure acoustique.</p>
+  </header>
+  <main class="layout">
+    <aside class="panel configurator">
+      <h2>Scène</h2>
+      <p class="info">Cliquez sur l'icône d'un sub pour le modifier. Double-cliquez sur un sub dans la vue 3D pour le tourner.</p>
+      <div id="error" class="error" role="alert" hidden></div>
+      <fieldset class="unit-toggle">
+        <legend>Système de mesure</legend>
+        <label><input type="radio" name="unit-system" value="metric" checked> Métrique</label>
+        <label><input type="radio" name="unit-system" value="imperial"> Anglais</label>
+      </fieldset>
+      <section>
+        <h3>Pièce unique</h3>
+        <div class="scene-card">
+          <svg class="object-icon" viewBox="0 0 100 85" aria-hidden="true"><path d="M8 62V20L56 6l36 23v42L45 82Z" fill="#404b40" stroke="#859581" stroke-width="2"/><path d="M8 62l48-15 36 24-47 11Z" fill="#9b8964"/><path d="M56 6v41L8 62V20Z" fill="#b5bcac"/><path d="M56 6l36 23v42L56 47Z" fill="#717e70"/><path d="M66 27l16 10v19L66 46Z" fill="#bad9e3" stroke="#d7e5df" stroke-width="2"/><path d="M17 56V31l13-4v25" fill="#5c6e57"/><path d="M16 66l34-10m-21 17 34-10m-20 15 34-10" stroke="#716143"/></svg>
+          <div><strong id="room-name">Pièce rectangulaire</strong><small id="room-summary"></small><button type="button" id="edit-room" class="secondary">Modifier</button></div>
+        </div>
+      </section>
+      <section>
+        <div class="section-title"><h3>Subwoofers</h3><button type="button" id="add">+ Créer un sub</button></div>
+        <div id="sub-list" class="sub-list" aria-label="Liste des subwoofers"></div>
+      </section>
+      <dialog id="room-dialog" aria-labelledby="room-dialog-title">
+        <h2 id="room-dialog-title">Modifier la pièce</h2>
+        <div class="config-error error" role="alert" hidden></div>
+        <div class="section-title"><h3>Géométrie de la pièce</h3><button type="button" id="draw-room">Outil de dessin</button></div>
+        <div class="fields two">
+          <label>Plan au sol<select id="room-shape"><option value="rectangle">Rectangle</option><option value="l">Pièce en L</option></select></label>
+          <label>Plafond / toit<select id="room-roof"><option value="flat">Plat</option><option value="gable">Deux pans inclinés</option></select></label>
+        </div>
+        <div class="fields three">
+          <label>Largeur X<input id="room-x" type="number" min="2" max="15" step="0.1"></label>
+          <label>Profondeur Y<input id="room-y" type="number" min="2" max="15" step="0.1"></label>
+          <label>Hauteur Z<input id="room-z" type="number" min="1.8" max="8" step="0.1"></label>
+        </div>
+        <div id="notch-controls" class="fields two" hidden>
+          <label>Retrait en X<input id="room-notch-x" type="number" min="0.3" step="any"></label>
+          <label>Retrait en Y<input id="room-notch-y" type="number" min="0.3" step="any"></label>
+        </div>
+        <label id="eave-control" hidden>Hauteur basse des deux pans<input id="room-eave" type="number" min="1" step="any"></label>
+        <small>Plan en L : le rectangle retiré est au coin X maximum / Y maximum. Toit à deux pans : faîtage au milieu de X, parallèle à Y ; Hauteur Z est la hauteur au faîtage. Les deux options sont combinables.</small>
+        <label>Amortissement modal Q<input id="room-q" type="number" min="2" max="100" step="1"></label>
+        <small>Q élevé : résonances plus marquées. Les fréquences propres supposent des parois rigides ; Q représente une perte globale approximative.</small>
+        <div class="buttons dialog-actions"><button type="button" id="room-apply">Appliquer</button><button type="button" id="room-cancel" class="secondary">Annuler</button></div>
+      </dialog>
+      <dialog id="sub-dialog" aria-labelledby="sub-dialog-title">
+        <h2 id="sub-dialog-title">Modifier S1</h2>
+        <div class="config-error error" role="alert" hidden></div>
+        <select id="box-select" aria-label="Sub sélectionné" hidden></select>
+        <button type="button" id="draw-box" class="secondary">Dessiner le caisson et ses haut-parleurs</button>
+        <div class="fields three">
+          <label>Largeur<input id="box-w" type="number" min="0.1" max="3" step="0.05"></label>
+          <label>Profondeur<input id="box-d" type="number" min="0.1" max="3" step="0.05"></label>
+          <label>Hauteur<input id="box-h" type="number" min="0.1" max="3" step="0.05"></label>
+        </div>
+        <div class="fields three">
+          <label>Position X<input id="box-x" type="number" step="0.05"></label>
+          <label>Position Y<input id="box-y" type="number" step="0.05"></label>
+          <label>Hauteur du fond (Z)<input id="box-z" type="number" min="0" step="0.05"></label>
+        </div>
+        <label>Rotation horizontale (°)<input id="box-angle" type="number" min="-180" max="180" step="1"></label>
+        <small>X et Y repèrent le coin avant gauche avant rotation. Le caisson tourne autour du centre de son empreinte ; à 0°, sa face avant est vers Y = 0.</small>
+        <h4>Haut-parleurs émissifs</h4>
+        <label for="emitter-select">Haut-parleur sélectionné</label><select id="emitter-select"></select>
+        <div class="fields two">
+          <label>Diamètre nominal (pouces)<select id="emitter-diameter"></select></label>
+          <label>Face du caisson<select id="emitter-face"></select></label>
+        </div>
+        <small>Ajoutez et placez les haut-parleurs dans l'éditeur de caisson. Le diamètre nominal sert ici de diamètre de disque ; aucun catalogue fabricant n'est associé.</small>
+        <label>Réponse<input id="driver-preset" type="text" value="Base plate (0 dB)" disabled></label>
+        <button type="button" id="edit-response">Éditer la courbe de réponse / importer CSV</button>
+        <small id="response-summary"></small>
+        <div class="fields two">
+          <label>Fréquence Fc (Hz)<input id="driver-fc" type="number" min="10" max="150" step="1"></label>
+          <label>Facteur Qtc<input id="driver-q" type="number" min="0.3" max="2" step="0.05"></label>
+          <label>Centre horizontal sur face<input id="driver-x" type="number" min="0" step="0.01"></label>
+          <label>Centre vertical sur face<input id="driver-z" type="number" min="0" step="0.01"></label>
+          <label>Niveau relatif (dB)<input id="driver-gain" type="number" min="-40" max="20" step="0.5"></label>
+          <label>Retard (ms)<input id="driver-delay" type="number" min="0" max="100" step="0.1"></label>
+        </div>
+        <label class="check"><input id="driver-invert" type="checkbox"> Inverser la polarité</label>
+        <small>Réponse plate par défaut. Fc et Qtc ne servent qu'au mode « Caisson clos ». Courbe, PEQ, gain, retard et polarité sont communs aux haut-parleurs du caisson.</small>
+        <div class="buttons dialog-actions"><button type="button" id="sub-apply">Appliquer</button><button type="button" id="sub-cancel" class="secondary">Annuler</button><button type="button" id="remove" class="secondary">Supprimer ce sub</button></div>
+      </dialog>
+      <section>
+        <h3>Projet</h3>
+        <div class="buttons"><button type="button" id="save" class="secondary">Enregistrer JSON</button><button type="button" id="open" class="secondary">Ouvrir JSON</button><input id="load" type="file" accept=".json,application/json" hidden></div>
+        <small>Enregistrez votre configuration pour la retrouver plus tard. Aucun fichier n'est envoyé sur Internet.</small>
+      </section>
+    </aside>
+    <section class="panel viewer">
+      <div class="viewer-heading"><div><div class="eyebrow">Visualisation interactive</div><h2>Pièce &amp; carte sonore</h2></div><span class="badge">3D · 15–100 Hz</span></div>
+      <div class="frequency">
+        <label for="frequency">Fréquence <output id="frequency-value"></output></label>
+        <input id="frequency" type="range" min="15" max="100" step="1">
+        <label id="slice-control" hidden>Hauteur de la coupe Z<input id="slice" type="number" min="0" step="0.05"></label>
+      </div>
+      <div class="heatmap-controls">
+        <label>Carte sonore<select id="heatmap-mode"><option value="volume">Volume 3D — toute la pièce</option><option value="slice">Coupe horizontale</option></select></label>
+        <label id="opacity-control" for="volume-opacity">Opacité du volume <output id="volume-opacity-value" for="volume-opacity">8 %</output><input id="volume-opacity" type="range" min="2" max="25" value="8" step="1"></label>
+      </div>
+      <fieldset class="placement-tools">
+        <legend>Outil de positionnement</legend>
+        <label><input type="radio" name="placement-tool" value="move" checked> Déplacer</label>
+        <label><input type="radio" name="placement-tool" value="raise"> Monter / descendre</label>
+        <label><input type="radio" name="placement-tool" value="rotate"> Tourner le caisson</label>
+        <label><input type="radio" name="placement-tool" value="view"> Tourner la vue</label>
+        <label><input type="radio" name="placement-tool" value="pan"> Panoramique</label>
+      </fieldset>
+      <div class="buttons camera-tools" aria-label="Navigation dans la pièce">
+        <button type="button" class="secondary" id="view-iso">Perspective</button>
+        <button type="button" class="secondary" id="view-top">Dessus</button>
+        <button type="button" class="secondary" id="view-front">Face</button>
+        <button type="button" class="secondary" id="view-side">Côté</button>
+        <button type="button" class="secondary" id="zoom-in" aria-label="Zoom avant">Zoom +</button>
+        <button type="button" class="secondary" id="zoom-out" aria-label="Zoom arrière">Zoom −</button>
+        <button type="button" class="secondary" id="view-reset">Recentrer</button>
+      </div>
+      <p class="canvas-help">Tourner la vue : glisser horizontalement et verticalement, même depuis un sub ; sa position dans la pièce reste fixe. Pour bouger le sub, choisir Déplacer. Zoom : molette ou boutons. Panoramique : outil dédié ou bouton du milieu. Monter / descendre : glisser un sub vers le haut ou le bas ; en vue de dessus, utilisez plutôt Face ou Côté.</p>
+      <p id="selection-status" class="status"></p>
+      <div id="sub-placement" class="sub-placement">
+        <div class="buttons">
+          <button type="button" id="toggle-lock" aria-pressed="false">Déplaçable — verrouiller en place</button>
+          <button type="button" id="raise-sub" class="secondary">Régler la hauteur à la souris</button>
+          <button type="button" id="duplicate-sub" class="secondary">Dupliquer le sub</button>
+          <button type="button" id="attach-array" class="secondary">Attacher en array</button>
+          <button type="button" id="detach-array" class="secondary">Détacher ce sub</button>
+        </div>
+        <label for="sub-height">Hauteur du fond au-dessus du plancher : <output id="sub-height-value" for="sub-height"></output></label>
+        <input id="sub-height" type="range" min="0" step="0.001" value="0">
+        <small>Glissez ce curseur pour soulever le sub ou son array. Attacher regroupe les subs en contact (2 mm maximum), y compris empilés. Déplacement et rotation restent solidaires, limités par les murs et le toit. Cliquez dans le vide pour désélectionner.</small>
+      </div>
+      <div class="canvas-wrap"><canvas id="scene" width="1000" height="700" aria-label="Vue 3D de la pièce et carte sonore"></canvas></div>
+      <p class="canvas-help">Double-cliquez sur un caisson : une ligne et un anneau de rotation gradué apparaissent. Faites glisser la poignée ronde ou l'anneau avec le bouton gauche pour tourner par crans de 15°. Choisissez Déplacer pour masquer l'outil et déplacer le caisson. Glissez le fond pour tourner la vue.</p>
+      <div class="legend"><span>Creux ≤ −30 dB</span><div class="gradient"></div><span>Maximum 0 dB</span></div>
+      <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
+      <p id="calculation-status" class="status" role="status" aria-live="polite"></p>
+      <details>
+        <summary>Hypothèses et limites du modèle</summary>
+        <p>Pièce rectangulaire à plafond plat : somme des modes à parois rigides jusqu'à 160 Hz, avec amortissement Q. Pièce en L et/ou toit à deux pans : résolution numérique 3D de Helmholtz sur une grille de volumes finis, avec parois rigides en escalier et pertes uniformes Q. La résolution, le nombre de cellules et le résidu sont affichés ; un petit résidu ne garantit pas la précision du maillage. Le calcul reste expérimental et qualitatif.</p>
+        <p>Chaque haut-parleur est un disque émissif cohérent, échantillonné en sept sources omnidirectionnelles. À vitesse de membrane identique, la contribution est proportionnelle à sa surface nominale. La réponse est plate par défaut ; courbe personnalisée ou caisson clos et PEQ sont configurables. Courbe, gain, retard et polarité sont communs au caisson. Le CSV fournit l'amplitude seulement (phase supposée nulle), les PEQ incluent leur phase. Les dimensions ne calculent pas la réponse.</p>
+        <p>Les parois réelles, ouvertures, mobilier, absorption dépendante de la fréquence, diffraction et obstacles — y compris les caissons et leurs éventuels chevauchements — ne sont pas modélisés. Les sources proches d'une paroi et les valeurs proches des sources sont particulièrement approximatives.</p>
+        <p>Rectangle à plafond plat : volume 20 × 16 × 12, coupe 32 × 24. Formes irrégulières : grille adaptée aux dimensions, limitée en taille pour le navigateur ; le retrait du L et l'extérieur du toit sont exclus. Les pentes sont approximées par des marches dans le calcul. Une seule normalisation par volume ou coupe ; les cellules semi-transparentes mélangent leurs couleurs à l'écran, sans valeur acoustique de cette superposition.</p>
+        <p>La carte représente le niveau d'intensité relative déduit de |p|², normalisé au maximum de chaque volume ou coupe (0 dB), avec une plage visuelle limitée à −30 dB. Elle ne donne ni niveau SPL absolu, ni intensité en W/m² ; les couleurs de deux fréquences ne sont pas comparables en niveau absolu.</p>
+      </details>
+    </section>
+  </main>
+  <dialog id="drawing-dialog" aria-labelledby="drawing-title">
+    <div class="section-title"><h2 id="drawing-title"></h2><button type="button" id="drawing-close" class="secondary" aria-label="Fermer sans appliquer">Fermer</button></div>
+    <p id="drawing-help" class="info"></p>
+    <div id="drawing-error" class="error" role="alert" hidden></div>
+    <div class="editor-layout">
+      <div>
+        <h3>Plan coté — vue du dessus</h3>
+        <canvas id="drawing-plan" width="650" height="500" aria-label="Dessiner un rectangle en glissant la souris"></canvas>
+        <p id="drawing-size" class="status"></p>
+        <div id="drawing-face-panel">
+          <h3>Haut-parleurs sur la face choisie</h3>
+          <canvas id="drawing-face" width="650" height="440" aria-label="Placer et déplacer les haut-parleurs sur une face"></canvas>
+        </div>
+      </div>
+      <div class="editor-controls">
+        <h3>Dimensions</h3>
+        <label>Largeur X<input id="drawing-w" type="number" step="any"></label>
+        <label>Profondeur Y<input id="drawing-d" type="number" step="any"></label>
+        <label>Hauteur Z<input id="drawing-h" type="number" step="any"></label>
+        <div id="drawing-drivers">
+          <h3>Sources circulaires</h3>
+          <label>Haut-parleur<select id="drawing-emitter"></select></label>
+          <label>Face<select id="drawing-face-select"></select></label>
+          <label>Diamètre nominal (pouces)<select id="drawing-diameter"></select></label>
+          <label>Centre horizontal<input id="drawing-u" type="number" step="any"></label>
+          <label>Centre vertical<input id="drawing-v" type="number" step="any"></label>
+          <div class="buttons"><button type="button" id="drawing-add">+ Haut-parleur</button><button type="button" id="drawing-remove" class="secondary">Supprimer</button></div>
+          <small>Au moins un haut-parleur. Cliquez une zone libre de la face pour y ajouter un disque ; glissez un disque pour le déplacer. Les disques doivent tenir sans chevauchement sur leur face. Dessus/dessous : l'axe vertical du dessin correspond à la profondeur locale.</small>
+        </div>
+      </div>
+    </div>
+    <div class="buttons dialog-actions"><button type="button" id="drawing-apply">Appliquer</button><button type="button" id="drawing-cancel" class="secondary">Annuler</button></div>
+  </dialog>
+  <dialog id="response-dialog" aria-labelledby="response-title">
+    <h2 id="response-title">Réponse en fréquence du sub</h2>
+    <div id="response-error" class="error" role="alert" hidden></div>
+    <div class="fields two">
+      <label>Réponse de base<select id="response-mode"><option value="flat">Plate — 0 dB</option><option value="curve">Courbe à points / CSV</option><option value="sealed">Caisson clos — Fc / Qtc</option></select></label>
+      <label class="check"><input id="response-eq" type="checkbox" checked> Activer les filtres PEQ</label>
+    </div>
+    <canvas id="response-plot" width="900" height="360" aria-label="Courbe de réponse : glisser les points ou les filtres pour modifier fréquence et niveau"></canvas>
+    <p class="canvas-help">10–200 Hz, axe logarithmique. Gris : base ; blanc : base + PEQ, hors gain global. La simulation utilise 15–100 Hz. Cliquez un repère puis glissez-le ; les valeurs exactes restent éditables ci-dessous.</p>
+    <fieldset class="placement-tools">
+      <legend>Repères à déplacer sur le graphique</legend>
+      <label><input type="radio" name="response-layer" value="points" checked> Points de la courbe</label>
+      <label><input type="radio" name="response-layer" value="filters"> Filtres PEQ</label>
+    </fieldset>
+    <div class="buttons">
+      <button type="button" id="response-import" class="secondary">Importer CSV</button>
+      <input id="response-file" type="file" accept=".csv,text/csv,text/plain" hidden>
+      <button type="button" id="response-reset" class="secondary">Remettre à plat (courbe + PEQ)</button>
+    </div>
+    <small>CSV avec entête et deux colonnes : « Fréquence (Hz) » et « dB » (ordre libre). Virgule, point-virgule ou tabulation ; virgule décimale acceptée avec point-virgule. Importer remplace la base mais conserve les PEQ. Les dB sont utilisés tels quels, sans normalisation.</small>
+    <h3>Points de la courbe de base</h3>
+    <div class="fields three">
+      <label>Point<select id="response-point"></select></label>
+      <label>Fréquence (Hz)<input id="response-frequency" type="number" min="1" max="24000" step="any"></label>
+      <label>Niveau (dB)<input id="response-db" type="number" min="-120" max="120" step="any"></label>
+    </div>
+    <div class="buttons"><button type="button" id="response-add-point" class="secondary">+ Point</button><button type="button" id="response-remove-point" class="secondary">Supprimer le point</button></div>
+    <h3>Égaliseur paramétrique — filtres en cloche (PK)</h3>
+    <div class="response-table-wrap"><table class="response-table"><thead><tr><th>Filtre</th><th>Fréq. (Hz)</th><th>Gain (dB)</th><th>Q</th><th></th></tr></thead><tbody id="response-filters"></tbody></table></div>
+    <button type="button" id="response-add-filter" class="secondary">+ Filtre PEQ</button>
+    <p class="canvas-help">Courbe importée : amplitude seule, phase supposée nulle. PEQ : filtres analogiques idéalisés, amplitude et phase incluses. Sans mesure de phase, les interférences restent approximatives. Une variation de niveau commune à un seul sub ne change pas sa carte normalisée.</p>
+    <div class="buttons dialog-actions"><button type="button" id="response-apply">Appliquer</button><button type="button" id="response-cancel" class="secondary">Annuler</button></div>
+  </dialog>
+  <script src="js/geometry.js"></script>
+  <script src="js/room-shapes.js"></script>
+  <script src="js/assemblies.js"></script>
+  <script src="js/response.js"></script>
+  <script src="js/numerical-acoustics.js"></script>
+  <script src="js/acoustics.js"></script>
+  <script src="js/editors.js"></script>
+  <script src="js/response-editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+# Positionnement de caissons de grave en pièce
+
+Application indépendante et expérimentale de placement de caissons dans une pièce rectangulaire ou en L, à plafond plat ou toit à deux pans. Elle fonctionne localement, sans installation ni accès Internet : ouvrir `index.html` dans un navigateur moderne.
+
+## Dépôt et publication web
+
+- Dépôt : [Subwoofers and room interaction calculator](https://github.com/sylvain-wq/Subwoofers-and-room-interaction-calculator).
+- Version publiée : [ouvrir le calculateur](https://sylvain-wq.github.io/Subwoofers-and-room-interaction-calculator/).
+- Les changements validés sont enregistrés et envoyés dans le dépôt. **Un push ne publie pas le site.**
+- Pour publier une nouvelle version à la demande : GitHub → **Actions** → **Publish GitHub Pages (manual)** → **Run workflow**, sur la branche souhaitée (`main` par défaut).
+- GitHub Pages utilise la source **GitHub Actions**, et non une publication automatique depuis une branche. Seuls `index.html`, `css/` et `js/` sont inclus dans le site.
+
+## Scène et navigation
+
+- Une seule pièce, rectangulaire, de **12 × 15 × 8 pieds** au démarrage (3,6576 × 4,572 × 2,4384 m). Sa fiche illustrée à gauche possède un bouton **Modifier** ouvrant ses paramètres dans une fenêtre.
+- Les subs sont nommés **S1, S2, etc.**, suivant leur ordre dans le projet ; la numérotation est recalculée après suppression. Cliquer leur icône dans la liste de gauche ouvre leur fenêtre de modification. **Créer un sub** ouvre la même fenêtre pour le nouveau sub. Les changements prévisualisés ne sont conservés qu'avec **Appliquer** ; **Annuler** ou Échap les abandonne, y compris la création en cours. Les outils de dessin restent accessibles depuis ces fenêtres.
+- **Monter / descendre** : glisser un sub vers le haut ou vers le bas pour changer sa hauteur (pas de 1 mm), avec limites au sol et au plafond. La hauteur du fond du sub sélectionné figure au-dessus de la vue. Utiliser **Face**, **Côté** ou **Perspective** ; la vue de dessus ne permet pas de lire cette hauteur. La cote Z reste également modifiable dans la fenêtre du sub.
+- Cliquer un sub dans la scène affiche ses commandes : **Déplaçable / Verrouillé en place** et un **curseur de hauteur du fond au-dessus du plancher**, utilisable dans toutes les vues. **Régler la hauteur à la souris** active le glissement vertical et passe automatiquement en vue Face si nécessaire. Le verrouillage empêche le déplacement et la rotation à la souris ainsi que la saisie des positions et de l'angle ; il est conservé dans le JSON (absent dans les anciens fichiers = déplaçable).
+- Cliquer dans le vide désélectionne le sub, masque ses commandes et quitte son mode de déplacement/rotation pour tourner la vue. Cliquer à nouveau un sub réaffiche ses commandes ; un sub verrouillé reste sélectionnable et modifiable depuis sa fiche.
+- **Tourner la vue** : glisser horizontalement et verticalement pour examiner la scène depuis tous les plans. Même si le glissement commence sur un sub, déplaçable ou verrouillé, seule la caméra tourne : sa position et son angle dans la pièce restent inchangés. Choisir explicitement **Déplacer** pour bouger le sub. Les boutons **Dessus**, **Face**, **Côté** et **Perspective** proposent des orientations fixes. La projection est orthographique ; le bouton Perspective rétablit la vue oblique initiale.
+- **Zoom + / −** ou molette : agrandir/réduire la vue. **Panoramique** ou bouton central maintenu : déplacer le cadrage sans déplacer les objets. **Recentrer** rétablit l'orientation, le zoom et le cadrage initiaux. Ces réglages de caméra ne modifient pas le calcul acoustique et ne sont pas sauvegardés dans le JSON.
+
+## Utilisation
+
+1. Choisir **Métrique** ou **Anglais**, puis renseigner les dimensions de la pièce et le facteur d'amortissement modal Q. Chaque champ de longueur possède son propre sélecteur : mm ou m en métrique, pouces (po) ou pieds (pi) en anglais. On peut ainsi saisir la pièce en pieds et les caissons en pouces, ou mélanger mètres et millimètres. Changer une unité convertit la valeur sans modifier la géométrie. Changer de système remet les unités des champs à mm ou po par défaut. Les calculs et les fichiers JSON restent en mètres ; les unités d'affichage ne sont pas enregistrées dans le projet.
+2. Ouvrir **Modifier** sur la pièce pour choisir son plan et son toit, puis **Outil de dessin** : glisser dans le plan pour régler les dimensions hors tout. Le contour du L et le faîtage sont représentés. La fenêtre de dessin travaille sur une copie : **Appliquer** reporte les modifications dans la fenêtre de paramètres ; **Annuler**, **Fermer** ou Échap les abandonne. Confirmer ensuite la fenêtre de paramètres avec **Appliquer**. Les caissons déjà présents doivent tenir dans la nouvelle pièce.
+3. Créer jusqu'à huit caissons. Dans la fenêtre du sub, **Dessiner le caisson et ses haut-parleurs** ouvre l'éditeur de dessin. Dessiner l'empreinte rectangulaire, ajuster la hauteur, puis choisir et placer les haut-parleurs sur les faces avant, arrière, gauche, droite, dessus ou dessous. Les unités restent indépendantes pour chaque cote.
+4. Chaque caisson doit contenir au moins un disque. Les diamètres nominaux proposés vont de **2 à 30 pouces**, par pas d'un pouce : ce sont des tailles génériques, pas des modèles commerciaux. Glisser un disque dans la vue de sa face pour le déplacer. Cliquer une zone libre pour ajouter le diamètre sélectionné, ou utiliser **+ Haut-parleur**, qui propose une place sur une grille. Si la recherche ne trouve pas de place, réduire le diamètre ou cliquer manuellement dans un espace libre. Le diamètre et la face sélectionnés modifient le haut-parleur courant. Les disques doivent tenir dans leur face et ne pas se chevaucher sur cette face ; les erreurs bloquent l'application, pas la correction du dessin.
+5. Dans la vue 3D, **double-cliquer sur un caisson** le sélectionne et active **Tourner le caisson**, même si l'outil de caméra était actif. Un anneau gradué tous les **15°**, une ligne d'orientation et une poignée ronde apparaissent au-dessus du caisson. Maintenir le bouton gauche sur la poignée ou l'anneau et déplacer la souris autour du centre pour tourner par crans de 15° ; relâcher pour terminer. Le double-clic seul ne change pas l'angle. Glisser horizontalement sur le corps du caisson reste possible, avec les mêmes crans. Choisir **Déplacer** masque l'outil et permet de déplacer le caisson au sol. **Tourner la vue**, ou glisser le fond, tourne la caméra. Les axes X et Y sont horizontaux, Z est vertical. La hauteur et l'angle peuvent aussi être saisis au clavier ; la saisie numérique permet un angle libre. Les gestes sont arrêtés avant la sortie d'un membre du groupe ; une saisie numérique hors pièce est refusée.
+6. Choisir une fréquence de 15 à 100 Hz. Par défaut, la carte **Volume 3D — toute la pièce** couvre l'espace du sol au plafond et entre tous les murs, à l'aide de cellules semi-transparentes. Régler leur opacité pour voir l'intérieur et tourner la vue pour explorer le volume. Le rouge indique les points forts et le bleu pâle les creux. Le mode **Coupe horizontale** reste disponible pour examiner une hauteur précise, sans mélange de couleurs dû aux cellules superposées.
+7. Enregistrer et ouvrir les configurations avec les boutons JSON. Les données restent locales. Les fichiers version 2 comprennent les disques et les rotations. Un ancien projet version 1 sans diamètre est converti en disques de 2 pouces aux positions initiales : si ceux-ci dépassent des faces, l'import est refusé avec un message.
+
+Les paramètres sont recalculés automatiquement. Si une valeur est invalide, un message explique le problème et la dernière configuration valide reste affichée. Les caissons doivent rester à l'intérieur de la pièce ; leurs chevauchements ne sont pas détectés.
+
+Les positions X/Y du caisson repèrent son coin avant gauche **avant rotation**, avec rotation autour du centre de son empreinte, et Z son fond. Les centres des disques sont exprimés dans les coordonnées locales de leur face : horizontal depuis le bord gauche du dessin et vertical depuis son bord inférieur. Sur dessus/dessous, la seconde coordonnée est la profondeur locale du caisson. Ces coordonnées, les disques et les sources acoustiques tournent ensemble.
+
+## Duplication et arrays
+
+Sélectionner un sub dans la scène puis **Dupliquer le sub**. La copie reprend dimensions, haut-parleurs et réponse complète, sans partager les données ; elle est déverrouillée et ne rejoint pas automatiquement l'array de l'original. Un emplacement adjacent libre est cherché suivant les axes locaux du sub, puis au-dessus/dessous ; si aucune place n'est trouvée, un message l'indique. Limite actuelle : huit subs par projet.
+
+**Attacher en array** réunit le sub sélectionné et les subs qui se touchent, de proche en proche (tolérance 2 mm), y compris les subs empilés et les arrays déjà adjacents. Un simple chevauchement de volumes n'est pas un contact. Les membres portent une mention **Array A1, A2…** dans la liste ; leur sélection affiche les liaisons. Il s'agit d'une liaison virtuelle, sans pièce mécanique ni diffraction supplémentaires.
+
+Déplacement, hauteur et rotation entraînent tout le groupe comme un ensemble rigide. La rotation se fait autour du centre du membre sélectionné. Les murs, le coin rentrant du L et la hauteur réelle du toit contraignent **tous** les membres. Les gestes parcourent la trajectoire puis s'arrêtent au premier obstacle ; les coordonnées numériques invalides sont refusées. Verrouiller un membre verrouille tout l'array. Détacher permet de modifier les dimensions d'un sub séparément ; les réponses et haut-parleurs restent éditables dans un array. **Détacher ce sub** enlève le membre et sépare les composants restants qui ne sont plus en contact. Les groupes sont enregistrés dans le JSON. Les collisions avec les autres caissons restent non bloquantes, sauf pendant la recherche d'emplacement d'une copie.
+
+## Pièces en L et toit à deux pans
+
+Dans **Modifier la pièce**, choisir **Pièce en L** et régler les retraits X/Y. Le rectangle retiré est au coin X maximum / Y maximum ; chaque retrait mesure au moins 0,3 m, avec au moins 0,5 m de largeur restante par branche. Ce sont des dimensions de géométrie, avec les mêmes unités indépendantes que les autres champs.
+
+Choisir **Deux pans inclinés**, régler la hauteur basse des deux murs latéraux et la **Hauteur Z** au faîtage. Le faîtage est centré suivant X et parallèle à Y. Les deux options sont combinables ; les quatre coins supérieurs de chaque caisson doivent passer sous les pentes. Le contrôle teste aussi le franchissement du coin rentrant par les côtés d'un caisson tourné, pas seulement ses coins.
+
+Ces modèles restent des formes paramétriques : pas encore de polygone libre, toit asymétrique, ouverture ou étage. Les anciens fichiers restent des rectangles à plafond plat.
+
+## Réponse en fréquence et CSV
+
+Chaque **nouveau sub est plat à 0 dB**, sans filtre PEQ. Dans sa fenêtre de modification, ouvrir **Éditer la courbe de réponse / importer CSV**. Le graphique logarithmique couvre 10–200 Hz ; le calcul acoustique reste limité à 15–100 Hz.
+
+- Choisir une base **Plate**, **Courbe à points / CSV** ou **Caisson clos** (anciens paramètres Fc et Qtc). Les projets existants dépourvus de courbe conservent leur réponse de caisson clos, sans conversion silencieuse.
+- Ajouter des points, les sélectionner dans la liste et modifier fréquence/niveau, ou faire glisser leurs repères jaunes. L'interpolation est linéaire en dB suivant le logarithme de la fréquence ; hors de la plage des points, le niveau de l'extrémité est maintenu. Les points hors du graphique restent accessibles dans la liste.
+- Ajouter jusqu'à 16 filtres **PK** (cloche), avec fréquence de 10 à 200 Hz, gain de −24 à +24 dB et Q de 0,1 à 30. Choisir **Filtres PEQ** pour déplacer leurs repères violets (fréquence et gain) ; Q règle leur largeur dans le tableau. La case PEQ désactive les filtres sans les effacer. Gris : base ; blanc : base + filtres, hors gain global, retard et polarité.
+- **Importer CSV** remplace les points de base, conserve les filtres et active la base Courbe. Le fichier doit avoir une entête et exactement deux colonnes nommées fréquence/Hz et dB/niveau (ordre libre). Séparateurs : virgule, point-virgule ou tabulation. Virgules décimales acceptées avec point-virgule ou tabulation. Limites : 2 Mo, 2 à 10 000 points, fréquences uniques de 1 à 24 000 Hz, niveaux de −120 à +120 dB. Les lignes sont triées ; les valeurs invalides ou dupliquées sont refusées sans remplacer la courbe.
+- Les niveaux CSV sont utilisés **tels quels**, sans normalisation automatique. Pour une mesure SPL absolue, retrancher le niveau de référence avant import afin d'obtenir la réponse relative voulue.
+- **Remettre à plat** efface points et PEQ. **Appliquer** reporte la courbe dans la fenêtre du sub ; confirmer aussi celle-ci avec **Appliquer**. Annuler l'une ou l'autre fenêtre abandonne ses changements. Courbe et filtres sont conservés dans le JSON du projet.
+
+Exemple CSV :
+
+```csv
+Frequence (Hz);dB
+15;-6,5
+30;-2
+50;0
+100;0
+```
+
+Le CSV ne contient pas la phase : la phase de cette base est supposée nulle. Les PEQ utilisent des filtres analogiques idéalisés, avec amplitude **et phase**, pas une émulation d'un DSP numérique donné. Une courbe de magnitude seule ne suffit pas à prédire exactement les interférences. Comme la carte est normalisée à chaque fréquence, changer la réponse d'un sub seul ne change pas sa répartition relative ; les différences de réponse entre plusieurs subs modifient leurs interférences.
+
+## Modèle et limites
+
+Pour les rectangles à plafond plat, le calcul utilise les modes d'une pièce parallélépipédique à parois rigides (conditions de Neumann), tronqués à 160 Hz, avec une vitesse du son de 343 m/s. Un même facteur Q introduit un amortissement dans les dénominateurs modaux : cette perte globale est une approximation, pas un modèle de parois réellement parfaitement rigides ni de leur absorption fréquentielle. La somme complexe des sources inclut les résonances, le renforcement par les parois et les interférences.
+
+Pour une pièce en L et/ou un toit à deux pans, le calcul utilise **Helmholtz 3D en volumes finis** sur une grille cartésienne de cellules centrées. L'opérateur est `L - k² + i k²/Q`, où `L` est le Laplacien discret positif : une face sans cellule voisine n'a aucun flux (Neumann rigide). Les cellules hors pièce sont exclues ; les pentes sont donc **approximées en escalier**, pas traitées comme des parois obliques exactes. Les mêmes sources surfaciques complexes alimentent la grille, réparties par interpolation trilinéaire renormalisée aux bords.
+
+Le solveur GMRES complexe redémarré contrôle le résidu relatif réel de l'équation (cible **10⁻⁵**, au maximum 4 000 itérations). Une non-convergence, une coupe vide ou un champ annulé affiche une erreur, jamais une ancienne carte présentée comme valide. Le calcul rend régulièrement la main au navigateur et abandonne les configurations remplacées.
+
+Le pas visé est au plus 0,35 m, réduit pour les branches étroites, puis ajusté à un budget d'environ 7 000 cellules candidates (avec minima par axe). Le statut affiche le pas réel, la grille, les cellules actives et le résidu. Une alerte signale moins de six cellules par longueur d'onde. **Un petit résidu certifie la résolution du système discret, pas la précision acoustique du maillage.** La géométrie en escalier, la dispersion et la position des sources sur la grille peuvent décaler les résonances, surtout pour les grandes pièces, les branches étroites, les fortes pentes et les Q élevés. Les résultats restent qualitatifs ; aucune précision en dB ou en fréquence n'est garantie.
+
+Chaque disque est une surface émissive cohérente à vitesse uniforme, approchée par sept sources ponctuelles omnidirectionnelles : une centrale de poids 1/4 et six de poids 1/8, réparties à un rayon de `R × sqrt(2/3)`. Cette quadrature reproduit les moments spatiaux du disque jusqu'au second ordre ; elle ne constitue pas un calcul exact de piston bafflé. Le poids total est proportionnel à l'aire nominale, avec un disque de 12 pouces comme référence. Une augmentation du diamètre ou du nombre de haut-parleurs suppose donc une vitesse de membrane inchangée, pas une puissance électrique ou un SPL constant. Les cartes restent normalisées séparément.
+
+Tous les haut-parleurs d'un même caisson partagent sa réponse (plate par défaut, courbe ou passe-haut du second ordre de caisson clos), ses PEQ, le gain, le retard et la polarité. Dans le mode caisson clos uniquement, Fc et Qtc décrivent le système complet et doivent être renseignés : ni la géométrie du caisson ni les paramètres d'un haut-parleur réel ne sont utilisés pour les déduire. Modifier le nombre de haut-parleurs ne recalcule pas l'accord du système. Il n'y a pas de catalogue fabricant ni de simulation électromécanique.
+
+La carte représente `10 log10(|p|² / max(|p|²))`, limitée visuellement à −30 dB. Elle représente donc une intensité **relative**, et non un SPL absolu ou une intensité en W/m². Le volume modal est calculé sur une grille **20 × 16 × 12** points ; les formes irrégulières utilisent leur grille numérique adaptée et un masque hors pièce. Tous les points partagent le même maximum de référence : les couches ne sont pas normalisées séparément. La dépendance verticale est réellement calculée, et non obtenue par extrusion d'une seule carte 2D.
+
+La coupe modale utilise une grille de 32 × 24 points à la hauteur choisie ; la coupe numérique interpole le champ 3D sur les axes X/Y de sa grille, avec une normalisation propre à ce plan. Chaque fréquence et chaque mode d'affichage sont normalisés séparément : on ne peut pas comparer leurs couleurs comme des niveaux absolus. En volume, les cellules sont composées de l'arrière vers l'avant avec transparence ; leurs couleurs se mélangent à l'écran. Ce mélange est un procédé de visualisation, pas une intégration acoustique. La légende décrit la couleur de chaque cellule avant composition. Pour lire les couleurs sans superposition, utiliser la coupe. Le mode d'affichage et l'opacité ne sont pas enregistrés dans le JSON.
+
+La troncature modale, la quadrature des disques et la grille limitent la précision, surtout près des sources et des parois. Les meubles, ouvertures, obstacles et volumes des caissons, les absorptions réelles, les effets de diffraction et les caractéristiques directionnelles ne sont pas modélisés. Le diamètre nominal est utilisé comme diamètre de surface et ne remplace pas le Sd réel ni le diamètre de découpe ou de saladier. L'épaisseur des parois, les marges de montage et la profondeur des moteurs ne sont pas vérifiées, notamment entre faces adjacentes. Les chevauchements de caissons ne sont pas détectés. Ce prototype sert à explorer des tendances ; il ne remplace ni une simulation validée ni des mesures sur place.
+
+## Tests
+
+Depuis le dossier du projet, lancer `python -m http.server 8000 --bind 127.0.0.1`, puis ouvrir `http://127.0.0.1:8000/tests/test.html` dans un navigateur moderne. Le serveur local est nécessaire pour les tests d'interface à cause des restrictions d'accès entre fichiers du navigateur ; l'application elle-même s'ouvre directement sans serveur. Arrêter le serveur avec Ctrl+C.
+
+Le résultat figure dans la page. Les tests vérifient notamment les réponses plate et scellée, l'interpolation, le gain et la phase des PEQ, l'import CSV et ses erreurs, les bornes, la symétrie spatiale, l'annulation entre sources, les surfaces émissives et leur rotation, les disques hors face ou en chevauchement, les unités mixtes, le dessin à la souris, l'annulation/application des fenêtres et la sauvegarde JSON. Ils couvrent aussi la duplication et les transformations rigides des arrays, le coin rentrant du L, les contraintes sous les pentes, la sauvegarde de ces géométries, la convergence numérique aux fréquences limites, le masque hors pièce et l'annulation d'un calcul remplacé.
