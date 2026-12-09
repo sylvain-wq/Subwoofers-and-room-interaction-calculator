@@ -7,7 +7,8 @@ Application indépendante et expérimentale de placement de caissons dans une pi
 - Dépôt : [Subwoofers and room interaction calculator](https://github.com/sylvain-wq/Subwoofers-and-room-interaction-calculator).
 - Version publiée : [ouvrir le calculateur](https://sylvain-wq.github.io/Subwoofers-and-room-interaction-calculator/).
 - Les changements validés sont enregistrés et envoyés dans le dépôt. **Un push ne publie pas le site.**
-- Pour publier une nouvelle version à la demande : GitHub → **Actions** → **Publish GitHub Pages (manual)** → **Run workflow**, sur la branche souhaitée (`main` par défaut).
+- Après chaque modification applicative terminée et validée, publier la nouvelle version en déclenchant manuellement le workflow, puis vérifier le site en ligne. Ne pas publier chaque édition intermédiaire ni les changements de documentation seuls, sauf demande explicite.
+- Pour déclencher la publication : GitHub → **Actions** → **Publish GitHub Pages (manual)** → **Run workflow**, sur la branche souhaitée (`main` par défaut).
 - GitHub Pages utilise la source **GitHub Actions**, et non une publication automatique depuis une branche. Seuls `index.html`, `css/` et `js/` sont inclus dans le site.
 
 ## Scène et navigation
