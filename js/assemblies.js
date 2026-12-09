@@ -30,6 +30,8 @@
   function place(boxes, index, target, room, constrain = false) {
     const indices = members(boxes, index);
     if (locked(boxes, index)) throw new Error('Ce sub ou son array est verrouillé. Déverrouillez-le avant de le déplacer.');
+    if (!Number.isFinite(RoomGeometry.angle(target)) || Math.abs(RoomGeometry.angle(target)) > 180)
+      throw new Error('S' + (index + 1) + ', rotation : valeur hors limites (-180 à 180).');
     if (!constrain) return transform(boxes, index, target);
     const b = boxes[index], distance = Math.hypot(target.x - b.x, target.y - b.y, target.z - b.z);
     const radius = Math.max(...indices.map(i => Math.hypot(boxes[i].x + boxes[i].w / 2 - b.x - b.w / 2, boxes[i].y + boxes[i].d / 2 - b.y - b.d / 2) + Math.hypot(boxes[i].w, boxes[i].d) / 2));
@@ -96,5 +98,137 @@
     return { min: selected.z - Math.min(...indices.map(i => boxes[i].z)),
       max: selected.z + Math.min(...indices.map(i => RoomShape.maxBase(room, boxes[i]) - boxes[i].z)) };
   }
-  root.Assemblies = { members, locked, contact, collides, transform, place, duplicate, attach, detach, heights };
+  function axes(poly) {
+    return poly.slice(0, 2).map((p, i) => {
+      const q = poly[i + 1], length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      return [(q[1] - p[1]) / length, (p[0] - q[0]) / length];
+    });
+  }
+  function fitGroup(boxes, indices, room) {
+    const group = indices.map(i => boxes[i]), floor = Math.min(...group.map(b => b.z));
+    const footprints = group.map(RoomShape.footprint), points = footprints.flat();
+    let minX = -Math.min(...points.map(p => p[0])), maxX = room.x - Math.max(...points.map(p => p[0]));
+    const minY = -Math.min(...points.map(p => p[1])), maxY = room.y - Math.max(...points.map(p => p[1]));
+    for (let i = 0; i < group.length; i++) {
+      const top = group[i].z - floor + group[i].h;
+      if (top > room.z + RoomShape.tolerance) return null;
+      const inset = room.roof === 'gable' && top > room.eaveZ && room.z > room.eaveZ
+        ? (top - room.eaveZ) * room.x / (2 * (room.z - room.eaveZ)) : 0;
+      minX = Math.max(minX, inset - Math.min(...footprints[i].map(p => p[0])));
+      maxX = Math.min(maxX, room.x - inset - Math.max(...footprints[i].map(p => p[0])));
+    }
+    if (minX > maxX + RoomShape.tolerance || minY > maxY + RoomShape.tolerance) return null;
+    const target = [(room.shape === 'l' ? (room.x - room.notchX) / 2 : room.x / 2)
+      - (Math.min(...points.map(p => p[0])) + Math.max(...points.map(p => p[0]))) / 2,
+    room.y / 2 - (Math.min(...points.map(p => p[1])) + Math.max(...points.map(p => p[1]))) / 2];
+    const lines = [[1, 0, minX], [1, 0, maxX], [0, 1, minY], [0, 1, maxY]];
+    const others = boxes.filter((b, i) => !indices.includes(i) && RoomShape.containsBox(room, b));
+    const obstacles = others.map(RoomShape.footprint);
+    if (room.shape === 'l') obstacles.push([[room.x - room.notchX, room.y - room.notchY], [room.x, room.y - room.notchY], [room.x, room.y], [room.x - room.notchX, room.y]]);
+    for (const poly of footprints) for (const obstacle of obstacles) for (const [x, y] of [...axes(poly), ...axes(obstacle)]) {
+      const a = poly.map(p => x * p[0] + y * p[1]), b = obstacle.map(p => x * p[0] + y * p[1]);
+      lines.push([x, y, Math.min(...b) - Math.max(...a)], [x, y, Math.max(...b) - Math.min(...a)]);
+    }
+    // Feasibility changes only at these contact lines; their intersections also cover narrow or exact fits.
+    const candidates = [target];
+    for (let i = 0; i < lines.length; i++) {
+      const [x, y, c] = lines[i], delta = c - x * target[0] - y * target[1];
+      candidates.push([target[0] + x * delta, target[1] + y * delta]);
+      for (let j = 0; j < i; j++) {
+        const [u, v, d] = lines[j], determinant = x * v - y * u;
+        if (Math.abs(determinant) > 1e-12) candidates.push([(c * v - y * d) / determinant, (x * d - c * u) / determinant]);
+      }
+    }
+    candidates.sort((a, b) => Math.hypot(a[0] - target[0], a[1] - target[1]) - Math.hypot(b[0] - target[0], b[1] - target[1]));
+    let fallback = null;
+    for (const [x, y] of candidates) {
+      if (x < minX - RoomShape.tolerance || x > maxX + RoomShape.tolerance || y < minY - RoomShape.tolerance || y > maxY + RoomShape.tolerance) continue;
+      const moved = group.map(b => ({ ...b, x: b.x + x, y: b.y + y }));
+      const z = Math.max(-floor, Math.min(0, ...moved.map(b => RoomShape.maxBase(room, b) - b.z)));
+      moved.forEach(b => { b.z += z; });
+      if (!moved.every(b => RoomShape.containsBox(room, b))) continue;
+      if (!fallback) fallback = moved;
+      if (moved.every(b => others.every(other => !collides(b, other)))) return moved;
+    }
+    return fallback;
+  }
+  function relocate(boxes, room) {
+    const result = clone(boxes), done = new Set();
+    let moved = false, detached = false;
+    boxes.forEach((box, index) => {
+      if (done.has(index)) return;
+      const indices = members(boxes, index);
+      indices.forEach(i => done.add(i));
+      if (indices.every(i => RoomShape.containsBox(room, boxes[i]))) return;
+      const placed = fitGroup(result, indices, room);
+      if (placed) indices.forEach((i, j) => { result[i] = placed[j]; });
+      else {
+        for (const i of indices) {
+          delete result[i].arrayId;
+          if (RoomShape.containsBox(room, result[i])) continue;
+          const single = fitGroup(result, [i], room);
+          if (!single) throw new Error('S' + (i + 1) + ' : ce caisson ne tient pas dans la nouvelle pièce, même séparé de son array. Agrandissez la pièce ou réduisez le caisson.');
+          result[i] = single[0];
+        }
+        detached = indices.length > 1 || detached;
+      }
+      moved = true;
+    });
+    const overlapping = moved && result.some((b, i) => result.slice(0, i).some(other => collides(b, other)));
+    return { boxes: result, message: moved ? 'Caissons recentrés : vérifiez leur positionnement.'
+      + (detached ? ' Un array trop grand a été détaché.' : '')
+      + (overlapping ? ' Certains caissons se chevauchent : repositionnez-les.' : '') : '' };
+  }
+  function stack(boxes, index, room, previous = boxes[index]) {
+    if (members(boxes, index).length > 1) return boxes;
+    const b = boxes[index], footprint = RoomShape.footprint(b);
+    const supported = boxes.some((other, i) => i !== index && Math.abs(previous.z - other.z - other.h) < .002
+      && RoomShape.overlap(RoomShape.footprint(previous), RoomShape.footprint(other)) > 1e-8);
+    const supports = boxes.filter((other, i) => i !== index && RoomShape.overlap(footprint, RoomShape.footprint(other)) > 1e-8
+      && (b.z < .002 || supported || Math.abs(other.z + other.h - b.z) < .08)).sort((a, c) => c.z + c.h - a.z - a.h);
+    for (const support of supports) {
+      const next = { ...b, x: support.x + (support.w - b.w) / 2, y: support.y + (support.d - b.d) / 2, z: support.z + support.h };
+      if (RoomShape.containsBox(room, next) && boxes.every((other, i) => i === index || !collides(next, other))) {
+        const result = boxes.slice(); result[index] = next; return result;
+      }
+    }
+    if (supports.length) throw new Error('Empilage impossible à cet endroit : manque de hauteur ou autre caisson au-dessus.');
+    if (!supported) return boxes;
+    const result = boxes.slice(); result[index] = { ...b, z: 0 }; return result;
+  }
+  function spacing(boxes, index, room, axis) {
+    if (!['x', 'y', 'z'].includes(axis)) throw new Error('Axe d’array invalide.');
+    const indices = members(boxes, index);
+    if (indices.length < 2) return null;
+    const bounds = i => {
+      const b = boxes[i], points = RoomShape.footprint(b);
+      return axis === 'z' ? [b.z, b.z + b.h] : [Math.min(...points.map(p => p[axis === 'x' ? 0 : 1])), Math.max(...points.map(p => p[axis === 'x' ? 0 : 1]))];
+    };
+    const ordered = indices.slice().sort((i, j) => (bounds(i)[0] + bounds(i)[1]) - (bounds(j)[0] + bounds(j)[1]) || i - j);
+    const points = indices.flatMap(i => RoomShape.footprint(boxes[i]));
+    const center = [0, 1].map(a => (Math.min(...points.map(p => p[a])) + Math.max(...points.map(p => p[a]))) / 2);
+    const floor = Math.min(...indices.map(i => boxes[i].z)), sizes = ordered.map(i => bounds(i)[1] - bounds(i)[0]);
+    function at(gap) {
+      const result = boxes.slice(), total = sizes.reduce((sum, size) => sum + size, 0) + gap * (indices.length - 1);
+      let start = axis === 'z' ? floor : center[axis === 'x' ? 0 : 1] - total / 2;
+      ordered.forEach((i, n) => {
+        const b = boxes[i], next = { ...b, x: center[0] - b.w / 2, y: center[1] - b.d / 2, z: floor };
+        if (axis === 'z') next.z = start;
+        else next[axis] += start + sizes[n] / 2 - center[axis === 'x' ? 0 : 1];
+        result[i] = next; start += sizes[n] + gap;
+      });
+      return result;
+    }
+    const fits = gap => { const placed = at(gap); return indices.every(i => RoomShape.containsBox(room, placed[i])); };
+    if (!fits(0)) return null;
+    let low = 0, high = room[axis] / (indices.length - 1);
+    for (let n = 0; n < 32; n++) { const mid = (low + high) / 2; if (fits(mid)) low = mid; else high = mid; }
+    const current = Math.max(0, Math.min(low, ...ordered.slice(1).map((i, n) => bounds(i)[0] - bounds(ordered[n])[1])));
+    return { max: low, current, at(gap) {
+      if (!Number.isFinite(gap) || gap < 0 || gap > low + RoomShape.tolerance) throw new Error('Espacement hors des limites de la pièce.');
+      if (locked(boxes, index)) throw new Error('Ce sub ou son array est verrouillé. Déverrouillez-le avant de le déplacer.');
+      return at(Math.min(gap, low));
+    } };
+  }
+  root.Assemblies = { members, locked, contact, collides, transform, place, duplicate, attach, detach, heights, relocate, stack, spacing };
 })(globalThis);

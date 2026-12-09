@@ -8,16 +8,32 @@
 </head>
 <body>
   <header class="header">
-    <button type="button" id="language-toggle" class="secondary language-toggle" lang="en" aria-label="Switch to English" data-no-translate>English</button>
-    <div class="eyebrow">Acoustique · Simulation expérimentale</div>
-    <h1>Positionnement de caissons de grave en pièce</h1>
-    <p>Explorez l'influence du placement et des modes d'une pièce d'écoute.</p>
-    <p class="notice">Modèle simplifié : les résultats sont relatifs et ne remplacent pas une mesure acoustique.</p>
+    <div class="header-content">
+      <div class="header-copy">
+        <div class="eyebrow">Acoustique · Simulation expérimentale</div>
+        <h1>Positionnement de caissons de grave en pièce</h1>
+        <p>Explorez l'influence du placement et des modes d'une pièce d'écoute.</p>
+        <p class="notice">Modèle simplifié : les résultats sont relatifs et ne remplacent pas une mesure acoustique.</p>
+        <p class="mouse-notice">faire attention à la souris, elle parle !</p>
+      </div>
+      <div class="header-tools">
+        <button type="button" id="language-toggle" class="secondary language-toggle" lang="en" aria-label="Switch to English" data-no-translate>English</button>
+        <div class="ambient-box" role="group" aria-labelledby="ambient-title">
+          <strong id="ambient-title">Musique d'ambiance</strong>
+          <button type="button" id="ambient-toggle" class="secondary" aria-pressed="false">▶ Lecture</button>
+          <label for="ambient-volume">Volume : <output id="ambient-volume-value">100 %</output></label>
+          <input type="range" id="ambient-volume" min="0" max="100" step="1" value="100">
+          <small>Emerge and Unfold · lecture en boucle, indépendante de la simulation.</small>
+          <p id="ambient-error" class="error" role="alert" hidden></p>
+          <audio id="ambient-audio" src="audio/emerge-and-unfold.mp3" loop preload="none"></audio>
+        </div>
+      </div>
+    </div>
   </header>
   <main class="layout">
     <aside class="panel configurator">
       <h2>Scène</h2>
-      <p class="info">Cliquez sur l'icône d'un sub pour le modifier. Double-cliquez sur un sub dans la vue 3D pour le tourner.</p>
+      <p class="info">Cliquez sur la petite icône d'un sub pour le sélectionner ; le crayon ouvre ses réglages. Double-cliquez dans la vue 3D pour le tourner.</p>
       <div id="error" class="error" role="alert" hidden></div>
       <fieldset class="unit-toggle">
         <legend>Système de mesure</legend>
@@ -82,6 +98,7 @@
         <small>Plan en L : le rectangle retiré est au coin X maximum / Y maximum. Toit à deux pans : faîtage au milieu de X, parallèle à Y ; Hauteur Z est la hauteur au faîtage. Les deux options sont combinables.</small>
         <label>Amortissement modal Q<input id="room-q" type="number" min="2" max="100" step="1"></label>
         <small>Q élevé : résonances plus marquées. Les fréquences propres supposent des parois rigides ; Q représente une perte globale approximative.</small>
+        <p class="status" data-room-adjustment role="status" hidden></p>
         <div class="buttons dialog-actions"><button type="button" id="room-apply">Appliquer</button><button type="button" id="room-cancel" class="secondary">Annuler</button></div>
       </dialog>
       <dialog id="sub-dialog" aria-labelledby="sub-dialog-title">
@@ -170,6 +187,12 @@
             </fieldset>
             <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
             <input id="sub-height" type="range" min="0" step="0.001" value="0">
+            <div id="array-spacing-controls" hidden>
+              <label>Alignement de l’array<select id="array-axis"><option value="x">Horizontal X</option><option value="y">Horizontal Y</option><option value="z">Vertical Z</option></select></label>
+              <label for="array-spacing">Espacement automatique <output id="array-spacing-value"></output></label>
+              <input id="array-spacing" type="range" min="0" max="0" step="0.001" value="0">
+              <small id="array-spacing-help"></small>
+            </div>
             <div class="buttons">
               <button type="button" id="raise-sub" class="secondary">Régler la hauteur à la souris</button>
               <button type="button" id="duplicate-sub" class="secondary">Dupliquer le sub</button>
@@ -202,9 +225,11 @@
         </div>
       </div>
       <p id="selection-status" class="status"></p>
+      <p class="status" data-room-adjustment role="status" hidden></p>
       <small>Cube en haut à droite : cliquez sur une face pour l'aligner, sur une flèche pour pivoter de 45°, ou sur Perspective pour revenir à la vue oblique.</small>
       <p class="canvas-help">Sub sélectionné et déverrouillé : flèches du clavier pour déplacer de 1 cm (Maj : 10 cm), selon la vue. Face, Gauche, Droite ou outil Monter / descendre : ↑ / ↓ règlent la hauteur. Suppr / Del supprime le sub sélectionné, même le dernier ; cliquer dans le vide désactive ces raccourcis.</p>
-      <p class="canvas-help">Cliquez sur un sub pour choisir Verrouiller ou Déverrouiller. Les outils de positionnement à gauche ne sont visibles que pour un sub sélectionné et déverrouillé. Double-cliquez sur ce sub pour tourner par crans de 15°. Maintenez Ctrl pendant le glissement pour tourner la vue, même depuis un sub ; sans Ctrl la vue reste fixe. Molette : zoom ; bouton central : panoramique. Pour monter un sub à la souris, utilisez Face, Gauche, Droite ou Perspective.</p>
+      <p class="canvas-help">Cliquez sur un sub pour le déplacer ; double-cliquez pour tourner par crans de 15°. Cliquez dans le vide pour désélectionner. En mode Déplacer, Maj + glissement monte ou descend le sub ; les flèches du clavier assistent le positionnement. Ctrl + glissement tourne uniquement la vue. Molette : zoom ; bouton central : panoramique.</p>
+      <p class="canvas-help">Un sub libre glissé sur un autre se centre dessus ; tirez-le hors de son empreinte pour le remettre au sol. Attacher en array rend le groupe solidaire. L’espacement automatique aligne les membres selon X, Y ou Z, dans les limites de la pièce.</p>
       <div class="legend"><span>Creux ≤ −30 dB</span><div class="gradient"></div><span>Maximum 0 dB</span></div>
       <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
       <p id="calculation-status" class="status" role="status" aria-live="polite"></p>
@@ -228,6 +253,7 @@
     <div class="section-title"><h2 id="drawing-title"></h2><button type="button" id="drawing-close" class="secondary" aria-label="Fermer sans appliquer">Fermer</button></div>
     <p id="drawing-help" class="info"></p>
     <div id="drawing-error" class="error" role="alert" hidden></div>
+    <p id="drawing-adjustment" class="status" role="status" hidden></p>
     <div class="editor-layout">
       <div>
         <h3>Plan coté — vue du dessus</h3>
@@ -290,6 +316,23 @@
     <p class="canvas-help">Courbe importée : amplitude seule, phase supposée nulle. PEQ : filtres analogiques idéalisés, amplitude et phase incluses. Sans mesure de phase, les interférences restent approximatives. Une variation de niveau commune à un seul sub ne change pas sa carte normalisée.</p>
     <div class="buttons dialog-actions"><button type="button" id="response-apply">Appliquer</button><button type="button" id="response-cancel" class="secondary">Annuler</button></div>
   </dialog>
+  <div id="audio-mouse" class="audio-mouse" data-phase="waiting" data-no-translate hidden>
+    <div id="mouse-actor" class="mouse-actor">
+      <button id="mouse-button" class="mouse-button" type="button" aria-label="Attrape la petite souris verte !" tabindex="-1">
+        <svg viewBox="0 0 96 64" aria-hidden="true">
+          <path d="M34 47C12 66 8 53 17 48C25 43 12 35 5 44" fill="none" stroke="#81ac36" stroke-width="4" stroke-linecap="round"/>
+          <ellipse cx="54" cy="43" rx="25" ry="15" fill="#8fc638" stroke="#30421c" stroke-width="2"/>
+          <circle cx="76" cy="31" r="13" fill="#a5cf2d" stroke="#30421c" stroke-width="2"/>
+          <circle cx="65" cy="17" r="10" fill="#a5cf2d" stroke="#30421c" stroke-width="2"/>
+          <circle cx="80" cy="15" r="8" fill="#a5cf2d" stroke="#30421c" stroke-width="2"/>
+          <circle cx="65" cy="17" r="6" fill="#d5eda4"/><circle cx="80" cy="15" r="4" fill="#d5eda4"/>
+          <circle cx="82" cy="29" r="2" fill="#121810"/><circle cx="91" cy="35" r="3" fill="#e1a6a6"/>
+          <path d="m83 38 10 3m-10-3 11-2M43 56l-7 3m29-3 8 3" fill="none" stroke="#30421c" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
+    </div>
+  </div>
   <script src="js/i18n.js"></script>
   <script src="js/geometry.js"></script>
   <script src="js/room-shapes.js"></script>
@@ -300,5 +343,7 @@
   <script src="js/editors.js"></script>
   <script src="js/response-editor.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/mouse.js"></script>
+  <script src="js/ambient.js"></script>
 </body>
 </html>

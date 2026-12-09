@@ -5,7 +5,7 @@
   const unitInfo = { mm: [1000, 'mm'], m: [1, 'm'], in: [1 / .0254, 'po'], ft: [1 / .3048, 'pi'] };
   const ids = ['drawing-w', 'drawing-d', 'drawing-h', 'drawing-u', 'drawing-v'];
   const units = {}, shown = {};
-  let draft, kind, selected, source = 0, apply, gesture = null;
+  let draft, kind, selected, source = 0, apply, gesture = null, adjustment = '';
   const box = () => draft.boxes[selected];
   const dimensions = () => kind === 'room' ? draft.room : box();
   const keys = () => kind === 'room' ? ['x', 'y', 'z'] : ['w', 'd', 'h'];
@@ -35,9 +35,16 @@
   }
   function check() {
     try {
-      if (kind === 'room' && draft.microphone && draft.microphone.enabled) {
-        Acoustics.validate({ ...draft, microphone: { ...draft.microphone, enabled: false } });
-        draft.microphone = RoomShape.placeMicrophone(draft.room, draft.boxes, draft.microphone);
+      if (kind === 'room') {
+        const next = { ...draft, slice: Math.min(draft.slice, draft.room.z) };
+        Acoustics.validate({ ...next, boxes: [], microphone: next.microphone && { ...next.microphone, enabled: false } });
+        const placed = Assemblies.relocate(next.boxes, next.room);
+        next.boxes = placed.boxes;
+        if (next.microphone && next.microphone.enabled) next.microphone = RoomShape.placeMicrophone(next.room, next.boxes, next.microphone);
+        Acoustics.validate(next); draft = next;
+        if (placed.message) {
+          adjustment = placed.message; $('drawing-adjustment').textContent = adjustment; $('drawing-adjustment').hidden = false;
+        }
       }
       Acoustics.validate(draft); error(''); return true;
     }
@@ -195,12 +202,13 @@
   $('drawing-apply').addEventListener('click', () => {
     readFields();
     if (!check()) return;
-    apply(draft); dialog.close();
+    apply(draft, adjustment); dialog.close();
   });
   document.addEventListener('languagechange', () => { if (dialog.open) draw(); });
   root.DrawingEditors = {
     open(nextKind, state, index, system, fieldUnits, callback) {
       kind = nextKind; selected = index; draft = JSON.parse(JSON.stringify(state)); source = 0; apply = callback; gesture = null;
+      adjustment = ''; $('drawing-adjustment').hidden = true;
       $('drawing-title').textContent = kind === 'room' ? 'Dessiner la pièce' : 'Dessiner le caisson et ses haut-parleurs';
       $('drawing-help').textContent = 'Glissez dans le plan pour régler les dimensions hors tout, puis ajustez les cotes. La forme en L et le toit se règlent dans la fenêtre de la pièce ; leur contour est représenté ici. Les modifications restent dans cette fenêtre jusqu’à Appliquer. Annuler ou Échap les abandonne.';
       $('drawing-face-panel').hidden = kind === 'room'; $('drawing-drivers').hidden = kind === 'room';

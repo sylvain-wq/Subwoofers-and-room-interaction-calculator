@@ -328,6 +328,65 @@
       }
     }
   });
+  test('redimensionnement : recentrage rigide des arrays verrouillés sans déplacer les subs valides', () => {
+    const s = scene(); s.room = RoomShape.normalize({ ...s.room, x: 3, y: 3 });
+    const b = s.boxes[0];
+    s.boxes = [{ ...b, x: 3.8, y: 4, arrayId: 7, locked: true }, { ...b, x: 4.3, y: 4, arrayId: 7, locked: true }, { ...b, x: .2, y: .2, angle: 37 }];
+    const before = JSON.stringify(s.boxes), placed = Assemblies.relocate(s.boxes, s.room);
+    assert(before === JSON.stringify(s.boxes), 'données initiales modifiées');
+    s.boxes = placed.boxes; Acoustics.validate(s);
+    assert(placed.message && s.boxes[0].arrayId === 7 && s.boxes[1].locked && near(s.boxes[1].x - s.boxes[0].x, .5, 1e-10), 'array déplacé non rigidement ou déverrouillé');
+    assert(s.boxes[2].x === .2 && s.boxes[2].y === .2, 'caisson déjà valide déplacé');
+    assert(s.boxes.every((box, i) => s.boxes.slice(0, i).every(other => !Assemblies.collides(box, other))), 'chevauchement malgré de la place');
+  });
+  test('redimensionnement : L ajusté exactement, toit et détachement uniquement si nécessaire', () => {
+    const s = scene(), b = s.boxes[0];
+    s.room = RoomShape.normalize({ x: 2, y: 2, z: 2, q: 20, shape: 'l', notchX: 1, notchY: 1 });
+    s.boxes = [[0, 0], [.5, 0], [1, 0], [1.5, 0], [0, .5], [0, 1], [0, 1.5]].map(([x, y]) => ({ ...b, x: x + 3, y: y + 3, arrayId: 2 }));
+    s.boxes = Assemblies.relocate(s.boxes, s.room).boxes; Acoustics.validate(s);
+    assert(s.boxes.every(box => box.arrayId === 2) && near(s.boxes[3].x - s.boxes[0].x, 1.5, 1e-10), 'array en L détaché alors qu’il tient exactement');
+    s.room = RoomShape.normalize({ x: 3, y: 3, z: 2.2, q: 20, roof: 'gable', eaveZ: 1 });
+    s.boxes = [{ ...b, x: 4, y: 4, z: 1.5, angle: 37, arrayId: 3 }, { ...b, x: 4, y: 4, z: 2, angle: 37, arrayId: 3 }];
+    s.boxes = Assemblies.relocate(s.boxes, s.room).boxes; Acoustics.validate(s);
+    assert(s.boxes[0].arrayId === 3 && s.boxes[0].z < 1.5 && near(s.boxes[1].z - s.boxes[0].z, .5, 1e-10), 'array non abaissé solidairement sous le toit');
+    s.room = RoomShape.normalize({ x: 2, y: 2, z: 2, q: 20 });
+    s.boxes = Array.from({ length: 5 }, (_, i) => ({ ...b, x: 3 + i * .5, y: 3, arrayId: 4 }));
+    const detached = Assemblies.relocate(s.boxes, s.room); s.boxes = detached.boxes; Acoustics.validate(s);
+    assert(s.boxes.every(box => !box.arrayId) && /détaché/.test(detached.message), 'array trop long conservé ou détachement non signalé');
+    const impossible = [{ ...b, w: 3 }], before = JSON.stringify(impossible);
+    let failed = false; try { Assemblies.relocate(impossible, s.room); } catch (error) { failed = /même séparé/.test(error.message); }
+    assert(failed && before === JSON.stringify(impossible), 'caisson impossible accepté ou données modifiées');
+  });
+  test('empilage : centrage, retour au sol, hauteur libre et manque de place explicite', () => {
+    const room = RoomShape.normalize(scene().room), b = scene().boxes[0];
+    const base = { ...b, x: 1, y: 1, w: 1, d: 1, h: 1, angle: -20 };
+    const original = { ...b, x: .1, y: .1, z: 0, angle: 30 };
+    const stacked = Assemblies.stack([base, { ...original, x: 1.2, y: 1.1 }], 1, room, original);
+    assert(stacked[1].x === 1.25 && stacked[1].y === 1.25 && stacked[1].z === 1 && stacked[1].angle === 30 && !stacked[1].arrayId, 'centrage ou attachement incorrect');
+    const pulled = Assemblies.stack([base, { ...stacked[1], x: 3, y: 3 }], 1, room, stacked[1]);
+    assert(pulled[1].z === 0, 'sub hors de son support resté en hauteur');
+    const floating = { ...b, x: 3, y: 3, z: .7 };
+    assert(Assemblies.stack([base, floating], 1, room, floating)[1].z === .7, 'hauteur libre perdue');
+    let failed = false;
+    try { Assemblies.stack([{ ...base, h: 2.3 }, { ...original, x: 1.2, y: 1.1 }], 1, room, original); }
+    catch (error) { failed = /Empilage impossible/.test(error.message); }
+    assert(failed, 'empilage traversant le plafond accepté');
+  });
+  test('espacement : maximum géométrique réel selon X, Y, Z et conservation de l’array', () => {
+    const room = RoomShape.normalize({ x: 4, y: 4, z: 3, q: 20, shape: 'l', notchX: 2, notchY: 2, roof: 'gable', eaveZ: 1.5 });
+    const b = { ...scene().boxes[0], x: .5, y: .5, angle: 30, arrayId: 1 };
+    const boxes = [b, { ...b, x: 1.2 }];
+    for (const axis of ['x', 'y', 'z']) {
+      const plan = Assemblies.spacing(boxes, 0, room, axis);
+      assert(plan && plan.max > 0, 'axe refusé malgré une place disponible');
+      const placed = plan.at(plan.max);
+      assert(placed.every(box => RoomShape.containsBox(room, box) && box.arrayId === 1 && box.angle === 30), 'array hors pièce, séparé ou tourné');
+      const exceeded = placed.map(box => ({ ...box }));
+      if (axis === 'z') exceeded[1].z += .01;
+      else { exceeded[0][axis] -= .005; exceeded[1][axis] += .005; }
+      assert(exceeded.some(box => !RoomShape.containsBox(room, box)), 'maximum arbitraire au lieu de la limite réelle');
+    }
+  });
   const frame = document.getElementById('app');
   frame.addEventListener('load', () => {
     const doc = frame.contentDocument, win = frame.contentWindow;
@@ -347,7 +406,7 @@
     }
     test('scène : pièce unique de 12 × 15 × 8 pieds et liste S1', () => {
       assert(near(Number(el('room-x').value), 3657.6, 1e-8) && Number(el('room-y').value) === 4572 && Number(el('room-z').value) === 2438.4, 'dimensions par défaut incorrectes');
-      assert(el('sub-list').children.length === 1 && el('sub-list').querySelector('button').getAttribute('aria-label') === 'Modifier S1', 'liste S1 absente');
+      assert(el('sub-list').children.length === 1 && el('sub-list').querySelector('.sub-card').getAttribute('aria-label') === 'Sélectionner S1', 'liste S1 absente');
       assert(el('box-select').options[0].textContent === 'S1', 'nom du sub incorrect');
       el('edit-room').click();
       assert(el('room-dialog').open && !el('sub-dialog').open, 'modification de pièce hors fenêtre');
@@ -362,17 +421,24 @@
       el('sub-cancel').click();
       assert(el('sub-list').children.length === 1 && el('box-select').options.length === 1, 'sub annulé conservé');
       el('sub-list').querySelector('button svg').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-      assert(el('sub-dialog').open && el('sub-dialog-title').textContent === 'Modifier S1', 'icône non éditable');
+      assert(!el('sub-dialog').open && !el('sub-placement').hidden && el('sub-list').querySelector('.sub-card').getAttribute('aria-current') === 'true', 'icône sans sélection rapide');
+      assert(el('sub-list').querySelector('svg').getBoundingClientRect().width <= 36, 'icône de sélection trop grande');
+      el('sub-list').querySelector('[data-edit-sub]').click();
+      assert(el('sub-dialog').open && el('sub-dialog-title').textContent === 'Modifier S1', 'bouton de modification inaccessible');
       input('driver-gain', -5); el('sub-cancel').click();
       assert(Number(el('driver-gain').value) === 0, 'modification annulée conservée');
-      el('sub-list').querySelector('button').click();
+      el('sub-list').querySelector('[data-edit-sub]').click();
       input('driver-fc', 0); el('sub-apply').click();
       assert(el('sub-dialog').open && !el('sub-dialog').querySelector('.config-error').hidden, 'erreur de fenêtre non affichée');
       el('sub-dialog').dispatchEvent(new win.Event('cancel', { cancelable: true }));
       assert(!el('sub-dialog').open && Number(el('driver-fc').value) === 35 && el('error').hidden, 'annulation Échap non restaurée');
       el('add').click(); el('sub-apply').click();
       assert(el('sub-list').children.length === 2 && el('box-select').options[1].textContent === 'S2', 'création non appliquée');
-      el('sub-list').children[1].click(); el('remove').click();
+      el('sub-list').querySelector('.sub-card').click();
+      assert(el('box-select').value === '0' && !el('sub-dialog').open, 'mauvais sub sélectionné dans la liste');
+      el('sub-list').children[1].querySelector('.sub-card').click();
+      assert(el('box-select').value === '1' && !el('sub-dialog').open, 'S2 non sélectionnable rapidement');
+      el('sub-list').children[1].querySelector('[data-edit-sub]').click(); el('remove').click();
       assert(!el('sub-dialog').open && el('sub-list').children.length === 1, 'suppression non appliquée');
     });
     test('interface : volume 3D affiché par défaut', () => {
@@ -380,7 +446,7 @@
     });
     test('éditeur réponse : base plate, points, PEQ et annulation de la fenêtre du sub', () => {
       assert(el('driver-preset').value === 'Base plate (0 dB)', 'nouveau sub non plat');
-      el('sub-list').querySelector('button').click(); el('edit-response').click();
+      el('sub-list').querySelector('[data-edit-sub]').click(); el('edit-response').click();
       assert(el('response-dialog').open && el('response-mode').value === 'flat', 'éditeur non ouvert à plat');
       el('response-add-point').click();
       assert(el('response-point').options.length === 3 && el('response-mode').value === 'curve', 'point non ajouté');
@@ -400,6 +466,113 @@
       el('edit-response').click(); el('response-add-filter').click(); el('response-cancel').click();
       assert(/0 filtre/.test(el('response-summary').textContent), 'annulation de la réponse sans effet');
     });
+    async function testPlacementAndMusic(savedProject, upload) {
+      await testAsync('pièce : subs près des murs recentrés, champs synchronisés et annulation complète', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
+        configured.room = RoomShape.normalize({ x: 4, y: 5, z: 2.6, q: 20, notchX: 2, notchY: 2 });
+        const b = { ...configured.boxes[0], w: .5, d: .5, h: .5, x: 2.9, y: 4.3, z: 0, angle: 0, arrayId: 7, locked: true,
+          emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }] };
+        configured.boxes = [b, { ...b, x: 3.4 }];
+        configured.microphone = { enabled: false, x: 1, y: 1, z: 1.2 };
+        try {
+          await upload(JSON.stringify(configured));
+          el('edit-room').click(); change('room-shape', 'l');
+          const moved = await savedProject(); Acoustics.validate(moved);
+          assert(el('error').hidden && moved.boxes.every(box => box.arrayId === 7 && box.locked) && !doc.querySelector('#room-dialog [data-room-adjustment]').hidden, 'L bloqué ou array détaché');
+          input('frequency', 52);
+          assert(JSON.stringify((await savedProject()).boxes) === JSON.stringify(moved.boxes), 'anciens champs rétablissant des positions hors pièce');
+          el('room-cancel').click();
+          assert(JSON.stringify(await savedProject()) === JSON.stringify(configured), 'annulation ne restaurant pas les subs ou arrays');
+          el('edit-room').click(); el('draw-room').click(); input('drawing-w', 3000); el('drawing-apply').click();
+          const drawn = await savedProject(); Acoustics.validate(drawn);
+          assert(!el('drawing-dialog').open && drawn.room.x === 3 && drawn.boxes.every(box => box.arrayId === 7), 'dessin bloqué par un caisson près du mur');
+          el('room-cancel').click();
+          assert(JSON.stringify(await savedProject()) === JSON.stringify(configured), 'annulation du dessin incomplète');
+        } finally {
+          if (el('drawing-dialog').open) el('drawing-cancel').click();
+          if (el('room-dialog').open) el('room-cancel').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
+      await testAsync('gestes : sélection Déplacer, empilage centré, sortie du support et Maj sans saut', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
+        configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
+        const b = { ...configured.boxes[0], w: .5, d: .5, h: .5, x: 2, y: 2, z: 0, angle: 0, locked: false,
+          emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }] };
+        delete b.arrayId; configured.boxes = [b, { ...b, x: .5 }];
+        configured.microphone.enabled = false;
+        const canvas = el('scene'), scale = 780 / 8, vertical = Math.hypot(.42, .86);
+        const point = (x, y) => [500 + (x - 2) * scale, 355 + (y - 2) * vertical * scale];
+        try {
+          await upload(JSON.stringify(configured)); el('view-reset').click(); el('view-top').click();
+          doc.querySelector('input[name="placement-tool"][value="view"]').checked = true;
+          pointer(canvas, 'pointerdown', ...point(.75, 2.25));
+          assert(doc.querySelector('input[name="placement-tool"][value="move"]').checked, 'clic restant en navigation de caméra');
+          pointer(canvas, 'pointermove', ...point(2.25, 2.25));
+          let placed = (await savedProject()).boxes[1];
+          assert(placed.x === 2 && placed.y === 2 && placed.z === .5 && !placed.arrayId, 'empilage non centré ou attaché automatiquement');
+          pointer(canvas, 'pointermove', ...point(3.25, 2.25)); pointer(canvas, 'pointerup', ...point(3.25, 2.25));
+          placed = (await savedProject()).boxes[1];
+          assert(placed.z === 0 && placed.x === 3, 'sortie du support sans retour au plancher');
+          const [x, y] = point(3.25, 2.25);
+          pointer(canvas, 'pointerdown', x, y);
+          pointer(canvas, 'pointermove', x, y - 50, { shiftKey: true });
+          const raised = (await savedProject()).boxes[1];
+          assert(raised.z > .5 && raised.x === 3 && raised.y === 2, 'Maj déplaçant horizontalement ou sans hauteur en vue de dessus');
+          pointer(canvas, 'pointermove', x + 10, y - 50);
+          const released = await savedProject();
+          assert(released.boxes[1].z === raised.z && released.boxes[1].x > raised.x, 'saut au relâchement de Maj');
+          pointer(canvas, 'pointermove', x + 50, y - 70, { ctrlKey: true, shiftKey: true });
+          pointer(canvas, 'pointerup', x + 50, y - 70);
+          assert(JSON.stringify((await savedProject()).boxes) === JSON.stringify(released.boxes), 'Ctrl + Maj déplaçant les subs au lieu de la vue');
+          el('view-top').click();
+          pointer(canvas, 'dblclick', ...point(released.boxes[1].x + .25, 2.25));
+          assert(doc.querySelector('input[name="placement-tool"][value="rotate"]').checked, 'double clic sans rotation');
+          pointer(canvas, 'pointerdown', ...point(2.25, 2.25)); pointer(canvas, 'pointerup', ...point(2.25, 2.25));
+          assert(doc.querySelector('input[name="placement-tool"][value="move"]').checked, 'nouvelle sélection restant en rotation');
+          pointer(canvas, 'pointerdown', 5, 5); pointer(canvas, 'pointerup', 5, 5);
+          assert(el('sub-placement').hidden, 'clic vide sans désélection');
+        } finally { await upload(JSON.stringify(backup)); el('view-reset').click(); }
+      });
+      await testAsync('array : curseur d’espacement borné, alignement vertical et JSON conservé', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
+        configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
+        const b = { ...configured.boxes[0], w: .5, d: .5, h: .5, x: .5, y: .5, z: 0, angle: 0, arrayId: 9, locked: false,
+          emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }] };
+        configured.boxes = [b, { ...b, x: 1 }]; configured.microphone.enabled = false;
+        try {
+          await upload(JSON.stringify(configured));
+          assert(!el('array-spacing-controls').hidden && el('array-axis').value === 'x', 'curseur absent ou mauvais axe initial');
+          input('array-spacing', .2);
+          let placed = await savedProject();
+          assert(near(placed.boxes[1].x - placed.boxes[0].x - .5, .2, 1e-8), 'distance libre non appliquée');
+          change('array-axis', 'z'); input('array-spacing', el('array-spacing').max);
+          placed = await savedProject(); Acoustics.validate(placed);
+          assert(near(placed.boxes[1].z + .5, 2.6, .0011) && placed.boxes[0].x === placed.boxes[1].x && placed.boxes.every(box => box.arrayId === 9), 'limite verticale ou centrage incorrect');
+          await upload(JSON.stringify(placed));
+          assert(JSON.stringify((await savedProject()).boxes) === JSON.stringify(placed.boxes), 'espacement perdu à la réouverture');
+          el('lock-sub').click(); assert(el('array-spacing').disabled && el('array-axis').disabled, 'espacement modifiable malgré le verrouillage');
+        } finally { await upload(JSON.stringify(backup)); }
+      });
+      await testAsync('musique : volume indépendant, erreur explicite et traduction des commandes', async () => {
+        const before = await savedProject(), audio = el('ambient-audio'), play = audio.play, volume = audio.volume;
+        try {
+          assert(audio.preload === 'none' && audio.loop && audio.paused, 'musique chargée ou démarrée automatiquement');
+          input('ambient-volume', 37);
+          assert(near(audio.volume, .37, 1e-10) && el('ambient-volume-value').value === '37 %', 'volume sans effet sur le lecteur');
+          key('ArrowRight', {}, el('ambient-toggle')); key('Delete', {}, el('ambient-toggle'));
+          audio.play = () => Promise.reject(new Error('Test audio'));
+          el('ambient-toggle').click(); await new Promise(resolve => win.setTimeout(resolve, 0));
+          assert(!el('ambient-error').hidden && /Lecture audio impossible/.test(el('ambient-error').textContent) && el('ambient-toggle').getAttribute('aria-pressed') === 'false', 'échec de lecture masqué ou fausse lecture active');
+          win.I18n.setLanguage('en');
+          assert(el('ambient-toggle').textContent === '▶ Play' && /Audio playback failed/.test(el('ambient-error').textContent), 'commandes ou erreur non traduites');
+          assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'musique modifiant le projet');
+        } finally {
+          audio.play = play; audio.volume = volume; win.I18n.setLanguage('fr');
+          el('ambient-error').textContent = ''; el('ambient-error').hidden = true;
+        }
+      });
+    }
     test('éditeur réponse : poignée PEQ, désactivation et remise à plat', () => {
       el('edit-response').click(); el('response-add-filter').click();
       const plot = el('response-plot'), px = f => 60 + Math.log(f / 10) / Math.log(20) * 810;
@@ -459,7 +632,7 @@
       assert(Number(el('box-y').value) < 4400 && el('error').hidden, 'impossible de repartir du mur');
       pointer(canvas, 'pointerdown', 5, 5); pointer(canvas, 'pointerup', 5, 5);
       assert(el('sub-placement').hidden, 'désélection bloquée après déplacement');
-      el('sub-list').querySelector('button').click();
+      el('sub-list').querySelector('[data-edit-sub]').click();
       assert(el('sub-dialog').open, 'paramètres inaccessibles après contact avec le mur');
       el('sub-cancel').click(); input('box-y', 200); input('frequency', 50); el('view-reset').click();
       doc.querySelector('input[name="placement-tool"][value="move"]').checked = true;
@@ -467,7 +640,7 @@
     test('interface : les paramètres restent accessibles pour corriger une position invalide', () => {
       input('box-y', 4500.000001);
       assert(!el('error').hidden, 'position hors limites acceptée');
-      el('sub-list').querySelector('button').click();
+      el('sub-list').querySelector('[data-edit-sub]').click();
       assert(el('sub-dialog').open && el('box-y').value === '4500.000001' && !el('sub-dialog').querySelector('.config-error').hidden, 'correction bloquée ou saisie invalide perdue');
       input('box-y', 200); el('sub-apply').click();
       assert(!el('sub-dialog').open && el('error').hidden, 'position corrigée refusée');
@@ -852,7 +1025,7 @@
       assert(el('sub-lock-actions').hidden && !el('sub-placement').hidden, 'clic hors des choix sans effet');
       pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x + 40, y); pointer(canvas, 'pointerup', x + 40, y);
       assert(el('sub-lock-actions').hidden, 'glissement confondu avec clic');
-      el('view-reset').click();
+      input('box-x', 1200); el('view-reset').click();
     });
     test('hauteur visible : curseur dans toutes les vues et accès au glissement vertical', () => {
       el('view-top').click(); input('sub-height', .6);
@@ -871,7 +1044,7 @@
       const tool = doc.querySelector('input[name="placement-tool"][value="move"]'); tool.checked = true; tool.focus();
       assert(key('ArrowRight', {}, tool).defaultPrevented && tool.checked, 'la flèche change le bouton radio au lieu de déplacer le sub');
       key('ArrowDown', { shiftKey: true });
-      assert(near(Number(el('box-x').value), 1210, 1e-6) && near(Number(el('box-y').value), 1300, 1e-6), 'pas de 1 cm ou Maj de 10 cm incorrect');
+      assert(near(Number(el('box-x').value), 1210, 1e-6) && near(Number(el('box-y').value), 1300, 1e-6), 'pas de 1 cm ou Maj de 10 cm incorrect : ' + el('box-x').value + ', ' + el('box-y').value);
       el('view-front').click(); key('ArrowUp');
       assert(near(Number(el('box-z').value), 10, 1e-6), 'flèche verticale sans effet en vue Face');
       input('box-x', 3000); key('ArrowRight');
@@ -885,7 +1058,7 @@
       for (const target of [el('box-x'), el('heatmap-mode'), el('sub-height')]) {
         assert(!key('ArrowRight', {}, target).defaultPrevented && !key('Delete', {}, target).defaultPrevented, 'raccourci interceptant une saisie');
       }
-      el('sub-list').querySelector('button').click();
+      el('sub-list').querySelector('[data-edit-sub]').click();
       assert(!key('Delete').defaultPrevented && !key('ArrowUp').defaultPrevented, 'raccourci actif dans une fenêtre');
       el('sub-cancel').click(); el('lock-sub').click();
       key('ArrowRight'); key('Delete'); el('unlock-sub').click();
@@ -946,6 +1119,115 @@
         el('response-file').dispatchEvent(new win.Event('change', { bubbles: true }));
         await read; await Promise.resolve();
       };
+      async function mouseFixture() {
+        const fixture = document.createElement('iframe');
+        fixture.width = 400; fixture.height = 320; fixture.title = 'Test de la souris';
+        document.body.appendChild(fixture);
+        const w = fixture.contentWindow, d = fixture.contentDocument;
+        d.documentElement.lang = 'fr';
+        let hidden = false, now = 0, id = 0, random = .5;
+        const timers = new Map();
+        Object.defineProperty(d, 'hidden', { get: () => hidden });
+        w.Math.random = () => random;
+        w.matchMedia = () => ({ matches: false });
+        w.setTimeout = (callback, delay) => { const key = ++id; timers.set(key, { callback, at: now + delay }); return key; };
+        w.clearTimeout = key => timers.delete(key);
+        d.body.appendChild(el('audio-mouse').cloneNode(true));
+        const modal = d.createElement('dialog'); d.body.appendChild(modal);
+        const style = d.createElement('link');
+        style.rel = 'stylesheet'; style.href = new URL('../css/style.css', location.href).href;
+        const script = d.createElement('script'); script.src = new URL('../js/mouse.js', location.href).href;
+        try {
+          await new Promise((resolve, reject) => {
+            style.onload = resolve; style.onerror = () => reject(new Error('Styles de la souris indisponibles.'));
+            d.head.appendChild(style);
+          });
+          await new Promise((resolve, reject) => {
+            script.onload = resolve; script.onerror = () => reject(new Error('Script de la souris indisponible.'));
+            d.body.appendChild(script);
+          });
+        } catch (error) { fixture.remove(); throw error; }
+        return {
+          w, d, modal, host: d.getElementById('audio-mouse'), button: d.getElementById('mouse-button'), bubble: d.getElementById('mouse-joke'),
+          next: () => timers.size ? Math.min(...Array.from(timers.values(), t => t.at)) - now : null,
+          random: value => { random = value; },
+          visibility: value => { hidden = value; d.dispatchEvent(new w.Event('visibilitychange')); },
+          advance(ms) {
+            const end = now + ms;
+            let calls = 0;
+            while (timers.size) {
+              const [key, timer] = Array.from(timers).sort((a, b) => a[1].at - b[1].at)[0];
+              if (timer.at > end) break;
+              if (++calls > 1000) throw new Error('Boucle de temporisation de la souris.');
+              now = timer.at; timers.delete(key); timer.callback();
+            }
+            now = end;
+          },
+          close: () => fixture.remove()
+        };
+      }
+      await testAsync('souris : apparition de 3 à 5 secondes puis fuite vers chaque bord', async () => {
+        const f = await mouseFixture();
+        try {
+          for (const random of [0, .999]) {
+            f.random(random); f.visibility(false);
+            assert(f.next() >= 45000 && f.next() <= 90000 && f.host.hidden, 'apparition trop fréquente ou immédiate');
+            f.advance(f.next());
+            const duration = f.next();
+            assert(!f.host.hidden && f.host.dataset.phase === 'peeking' && duration >= 3000 && duration <= 5000, 'fenêtre de capture hors de 3–5 secondes');
+            const size = f.button.getBoundingClientRect();
+            assert(near(size.width, 72 / 3, .02) && near(size.height, 56 / 3, .02), 'taille de la souris différente du tiers demandé');
+            f.advance(duration - 1); assert(f.host.dataset.phase === 'peeking', 'souris partie trop tôt');
+            f.advance(1);
+            const escape = Number.parseFloat(f.d.getElementById('mouse-actor').style.getPropertyValue('--escape-x'));
+            assert(f.host.dataset.phase === 'fleeing' && f.bubble.hidden && (random < .5 ? escape < 0 : escape > 0), 'fuite vers le mauvais bord');
+            f.advance(f.next()); assert(f.host.hidden && f.host.dataset.phase === 'waiting', 'souris encore visible après la fuite');
+          }
+        } finally { f.close(); }
+      });
+      await testAsync('souris : 100 blagues bilingues sans répétition et temps de lecture proportionnel', async () => {
+        const f = await mouseFixture(), french = new Set(), english = new Set();
+        let shortest = Infinity, longest = 0, last;
+        try {
+          for (let i = 0; i < 101; i++) {
+            f.advance(f.next()); f.d.documentElement.lang = 'fr';
+            f.button.click();
+            const phrase = f.bubble.textContent, reading = f.next();
+            assert(!f.bubble.hidden && f.host.dataset.phase === 'speaking', 'clic sans blague');
+            assert(reading === Math.max(4000, 2000 + phrase.trim().split(/\s+/u).length * 350), 'temps de lecture incorrect');
+            if (i < 100) french.add(phrase);
+            else assert(phrase !== last, 'répétition immédiate au renouvellement de la collection');
+            last = phrase; shortest = Math.min(shortest, reading); longest = Math.max(longest, reading);
+            f.button.click(); assert(f.bubble.textContent === phrase && f.next() === reading, 'double clic remplaçant la blague ou son délai');
+            f.advance(reading - 1); assert(!f.bubble.hidden, 'bulle fermée avant la fin de lecture');
+            f.d.documentElement.lang = 'en'; f.d.dispatchEvent(new f.w.Event('languagechange'));
+            if (i < 100) english.add(f.bubble.textContent);
+            assert(f.bubble.textContent !== phrase && f.next() >= 4000, 'blague non traduite ou délai non renouvelé');
+            f.advance(f.next()); assert(f.bubble.hidden && f.host.dataset.phase === 'fleeing', 'bulle persistante à la fin de lecture');
+            f.advance(f.next());
+          }
+          assert(french.size === 100 && english.size === 100 && longest > shortest, 'collection incomplète ou temps fixe');
+        } finally { f.close(); }
+      });
+      await testAsync('souris : pause en onglet masqué ou fenêtre ouverte et clavier indépendant', async () => {
+        const f = await mouseFixture();
+        try {
+          f.advance(f.next()); f.button.click(); f.visibility(true);
+          assert(f.host.hidden && f.next() === null, 'souris active en onglet masqué');
+          f.advance(100000); assert(f.host.hidden, 'apparition dans un onglet masqué');
+          f.visibility(false); f.advance(f.next());
+          f.modal.showModal(); await Promise.resolve();
+          assert(f.host.hidden && f.next() === null, 'souris présente pendant une fenêtre modale');
+          f.modal.close(); await Promise.resolve();
+          assert(f.next() >= 45000, 'réapparition immédiate à la fermeture de fenêtre');
+          f.advance(f.next());
+          let propagated = false;
+          f.d.addEventListener('keydown', () => { propagated = true; });
+          f.button.dispatchEvent(new f.w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+          f.button.dispatchEvent(new f.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          assert(!propagated && f.host.dataset.phase === 'fleeing', 'clavier transmis au positionnement des subs ou Échap inactif');
+        } finally { f.close(); }
+      });
       await testAsync('langue : interface et messages dynamiques sans modifier le projet ou les saisies', async () => {
         const before = await savedProject(), label = el('mic-x-unit').getAttribute('aria-label');
         const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -956,7 +1238,9 @@
           assert(el('driver-preset').value === 'Flat baseline (0 dB)' && /Unit/.test(el('mic-x-unit').getAttribute('aria-label')), 'valeur descriptive ou accessibilité non traduite');
           assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'traduction modifiant le projet');
           el('add').click(); await tick();
-          assert(el('sub-dialog-title').textContent === 'Create S2' && el('sub-list').lastElementChild.getAttribute('aria-label') === 'Edit S2', 'nouveaux éléments non traduits');
+          assert(el('sub-dialog-title').textContent === 'Create S2'
+            && el('sub-list').lastElementChild.querySelector('[data-edit-sub]').getAttribute('aria-label') === 'Edit S2'
+            && el('sub-list').lastElementChild.querySelector('.sub-card').getAttribute('aria-label') === 'Select S2', 'nouveaux éléments non traduits');
           el('sub-cancel').click(); el('edit-room').click();
           input('room-x', 50); await tick();
           assert(/outside allowed range/.test(el('error').textContent) && /Correct the fields/.test(el('error').textContent), 'erreur dynamique non traduite');
@@ -1011,6 +1295,7 @@
           await upload(JSON.stringify(backup));
         }
       });
+      await testPlacementAndMusic(savedProject, upload);
       el('edit-response').click(); el('response-add-filter').click();
       await uploadCsv('Frequence (Hz);dB\n100;0\n15;-6,5\n50;-2');
       test('éditeur réponse : import CSV éditable conservant les PEQ', () => {
