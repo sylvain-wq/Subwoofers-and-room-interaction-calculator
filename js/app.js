@@ -510,7 +510,7 @@
     return hitFaces.slice().reverse().find(item => contains(item.face, pos));
   }
   canvas.addEventListener('dblclick', event => {
-    if (event.button !== 0 || !commit()) return;
+    if (event.button !== 0 || event.ctrlKey || !commit()) return;
     const hit = hitBox(pointer(event));
     if (!hit) return;
     selected = hit.i; sceneSelected = true; emitterSelected = 0; drag = null; lockChoices = false; pendingSubClick = null;
@@ -524,7 +524,7 @@
     const pos = pointer(event), hit = hitBox(pos);
     lockChoices = false;
     updatePlacement();
-    pendingSubClick = event.button === 0 && hit ? { start: pos, index: hit.i } : null;
+    pendingSubClick = event.button === 0 && !event.ctrlKey && hit ? { start: pos, index: hit.i } : null;
     let tool = event.button === 1 ? 'pan' : event.ctrlKey ? 'view' : document.querySelector('input[name="placement-tool"]:checked').value;
     if (event.button === 0 && !event.ctrlKey && tool !== 'pan' && micHit && Math.hypot(pos[0] - micHit[0], pos[1] - micHit[1]) <= 15) {
       if (tool === 'raise' && Math.abs(projection().height) < .05) { showError('Microphone : passez en vue Face, Gauche, Droite ou Perspective pour régler la hauteur à la souris.'); return; }
@@ -535,7 +535,7 @@
     if (tool === 'pan') {
       if (!hit && event.button === 0) { sceneSelected = false; fillSceneList(); draw(); }
       event.preventDefault();
-      drag = { start: pos, yaw, elevation, pan: [...pan], tool, box: null };
+      drag = { start: pos, yaw, elevation, pan: [...pan], tool, box: null, button: event.button };
       canvas.setPointerCapture(event.pointerId); return;
     }
     if (tool === 'rotate' && hitsRotationGuide(pos)) {
@@ -547,13 +547,12 @@
     if (hit) {
       selected = hit.i; sceneSelected = true; emitterSelected = 0;
       fill(); draw();
-      if (Assemblies.locked(state.boxes, selected) && tool !== 'view') { drag = null; return; }
+      if (Assemblies.locked(state.boxes, selected)) tool = 'view';
     } else {
       sceneSelected = false; tool = 'view';
       document.querySelector('input[name="placement-tool"][value="view"]').checked = true;
       fillSceneList(); draw();
     }
-    if (tool === 'view' && !event.ctrlKey) { drag = null; return; }
     drag = { start: pos, yaw, elevation, tool, boxes: clone(state.boxes), box: hit && tool !== 'view' ? clone(state.boxes[selected]) : null };
     canvas.setPointerCapture(event.pointerId);
   });
@@ -561,6 +560,11 @@
     const pos = pointer(event);
     if (pendingSubClick && Math.hypot(pos[0] - pendingSubClick.start[0], pos[1] - pendingSubClick.start[1]) > 5) pendingSubClick = null;
     if (!drag) return;
+    if (event.ctrlKey && !(drag.tool === 'pan' && drag.button === 1)) {
+      pendingSubClick = null;
+      if (drag.tool !== 'view') drag = { start: drag.last || drag.start, yaw, elevation, tool: 'view', box: null };
+    }
+    drag.last = pos;
     const dx = pos[0] - drag.start[0], dy = pos[1] - drag.start[1];
     if (drag.tool === 'pan') { pan = [drag.pan[0] + dx, drag.pan[1] + dy]; draw(); return; }
     if (drag.microphone) {
@@ -575,10 +579,14 @@
       return;
     }
     if (!drag.box) {
-      if (!event.ctrlKey) { drag = null; return; }
+      if (!event.ctrlKey) {
+        drag.start = pos;
+        if (drag.orbiting) drag = null;
+        return;
+      }
       yaw = drag.yaw + dx / 250;
       elevation = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, drag.elevation - dy / 250));
-      drag.start = pos; drag.yaw = yaw; drag.elevation = elevation;
+      drag.start = pos; drag.yaw = yaw; drag.elevation = elevation; drag.orbiting = true;
       draw(); return;
     }
     const delta = projection().delta(dx, dy), b = clone(drag.box), r = state.room;

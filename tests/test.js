@@ -696,6 +696,60 @@
       assert(canvas.toDataURL() === turned, 'vue tournant après relâchement de Ctrl');
       pointer(canvas, 'pointerup', 200, 100); el('view-reset').click();
     });
+    test('navigation : Ctrl prend la priorité sur un glissement de sub déjà commencé', () => {
+      const canvas = el('scene'), scale = 780 / 9;
+      const placement = () => ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join();
+      for (const tool of ['move', 'raise', 'rotate', 'pan']) {
+        el('view-front').click(); input('box-z', 500);
+        doc.querySelector('input[name="placement-tool"][value="' + tool + '"]').checked = true;
+        const x = 500 + (1.7 - 2) * scale, y = 355 - (.75 - 1.3) * Math.hypot(.42, .86) * scale;
+        pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x + 3, y - 3);
+        const before = placement(), camera = el('cube-faces').style.transform;
+        pointer(canvas, 'pointermove', x + 103, y - 33, { ctrlKey: true });
+        assert(el('cube-faces').style.transform !== camera && placement() === before, tool + ' continuant à modifier le sub avec Ctrl');
+        pointer(canvas, 'pointermove', x + 143, y - 53, { ctrlKey: true });
+        assert(placement() === before, 'orbite modifiant le placement du sub');
+        const turned = canvas.toDataURL();
+        doc.dispatchEvent(new win.KeyboardEvent('keyup', { key: 'Control', bubbles: true }));
+        pointer(canvas, 'pointermove', x + 173, y - 73); pointer(canvas, 'pointerup', x + 173, y - 73);
+        assert(canvas.toDataURL() === turned && placement() === before, 'relâchement de Ctrl reprenant le geste du sub');
+        input('box-x', 1200); input('box-y', 1200); input('box-z', 0); input('box-angle', 90);
+      }
+      el('view-reset').click();
+    });
+    test('navigation : Ctrl pressé après un clic sur le fond ou un sub verrouillé', () => {
+      const canvas = el('scene'), scale = 780 / 9;
+      const before = ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join();
+      for (const locked of [false, true]) {
+        el('view-front').click();
+        change('box-select', 0);
+        doc.querySelector('input[name="placement-tool"][value="view"]').checked = true;
+        if (locked) el('lock-sub').click();
+        const x = locked ? 500 + (1.7 - 2) * scale : 5, y = locked ? 355 - (.25 - 1.3) * Math.hypot(.42, .86) * scale : 5;
+        const camera = el('cube-faces').style.transform;
+        pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x + 10, y + 5);
+        assert(el('cube-faces').style.transform === camera, 'vue tournée sans Ctrl');
+        pointer(canvas, 'pointermove', x + 90, y + 40, { ctrlKey: true }); pointer(canvas, 'pointerup', x + 90, y + 40);
+        assert(el('cube-faces').style.transform !== camera && ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'Ctrl tardif inactif ou déplaçant un sub');
+        if (locked) el('unlock-sub').click();
+      }
+      el('view-reset').click();
+    });
+    test('navigation : double-clic Ctrl sans rotation de caisson et bouton central conservé', () => {
+      const canvas = el('scene'), scale = 780 / 9;
+      el('view-front').click();
+      const x = 500 + (1.7 - 2) * scale, y = 355 - (.25 - 1.3) * Math.hypot(.42, .86) * scale;
+      doc.querySelector('input[name="placement-tool"][value="move"]').checked = true;
+      pointer(canvas, 'dblclick', x, y, { ctrlKey: true });
+      assert(doc.querySelector('input[name="placement-tool"][value="move"]').checked, 'double-clic Ctrl activant la rotation du caisson');
+      const camera = el('cube-faces').style.transform, image = canvas.toDataURL();
+      const before = ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join();
+      pointer(canvas, 'pointerdown', x, y, { button: 1 });
+      pointer(canvas, 'pointermove', x + 70, y + 20, { ctrlKey: true }); pointer(canvas, 'pointerup', x + 70, y + 20, { button: 1 });
+      assert(el('cube-faces').style.transform === camera && canvas.toDataURL() !== image, 'Ctrl remplaçant le panoramique du bouton central');
+      assert(['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'panoramique déplaçant le sub');
+      el('view-reset').click();
+    });
     test('navigation : revenir des vues de dessus et dessous sans zone morte', () => {
       const canvas = el('scene');
       for (const direction of [-1, 1]) {
@@ -992,6 +1046,10 @@
         assert(Number(el('mic-x').value) > 2000 && ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join() === before, 'micro immobile ou sub déplacé à sa place');
         await upload(JSON.stringify(backup));
         assert(el('mic-enabled').checked && Number(el('mic-z').value) === 1.5, 'position ou activation perdue au chargement');
+        const micBefore = ['mic-x', 'mic-y', 'mic-z'].map(id => el(id).value).join(), camera = el('cube-faces').style.transform;
+        pointer(canvas, 'pointerdown', 500, 355);
+        pointer(canvas, 'pointermove', 550, 385, { ctrlKey: true }); pointer(canvas, 'pointerup', 550, 385);
+        assert(el('cube-faces').style.transform !== camera && ['mic-x', 'mic-y', 'mic-z'].map(id => el(id).value).join() === micBefore, 'Ctrl tardif déplaçant le micro au lieu de tourner la vue');
         change('box-select', 0); key('Delete');
         assert(el('sub-list').children.length === 0 && /Ajoutez un subwoofer/.test(el('mic-status').textContent), 'courbe inventée après suppression de la dernière source');
         await upload(JSON.stringify(backup));
