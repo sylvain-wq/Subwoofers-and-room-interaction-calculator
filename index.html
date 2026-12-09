@@ -8,6 +8,7 @@
 </head>
 <body>
   <header class="header">
+    <button type="button" id="language-toggle" class="secondary language-toggle" lang="en" aria-label="Switch to English" data-no-translate>English</button>
     <div class="eyebrow">Acoustique · Simulation expérimentale</div>
     <h1>Positionnement de caissons de grave en pièce</h1>
     <p>Explorez l'influence du placement et des modes d'une pièce d'écoute.</p>
@@ -289,6 +290,7 @@
     <p class="canvas-help">Courbe importée : amplitude seule, phase supposée nulle. PEQ : filtres analogiques idéalisés, amplitude et phase incluses. Sans mesure de phase, les interférences restent approximatives. Une variation de niveau commune à un seul sub ne change pas sa carte normalisée.</p>
     <div class="buttons dialog-actions"><button type="button" id="response-apply">Appliquer</button><button type="button" id="response-cancel" class="secondary">Annuler</button></div>
   </dialog>
+  <script src="js/i18n.js"></script>
   <script src="js/geometry.js"></script>
   <script src="js/room-shapes.js"></script>
   <script src="js/assemblies.js"></script>

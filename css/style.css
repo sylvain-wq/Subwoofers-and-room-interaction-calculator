@@ -1,7 +1,8 @@
 :root { color-scheme: dark; --bg: #080909; --surface: #111312; --raised: #181b19; --border: #343a34; --text: #eeeeeb; --muted: #a7ada5; --accent: #a5cf2d; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Arial, sans-serif; }
-.header { padding: 48px 24px 36px; text-align: center; border-bottom: 1px solid var(--border); }
+.header { position: relative; padding: 58px 24px 36px; text-align: center; border-bottom: 1px solid var(--border); }
+.language-toggle { position: absolute; top: 14px; right: 24px; }
 h1 { font: 700 clamp(2rem, 4vw, 3.5rem)/1.12 Georgia, serif; letter-spacing: -.035em; margin: 10px auto 15px; }
 .header p { margin: 8px auto; }
 .eyebrow { color: var(--accent); font-size: .73rem; font-weight: bold; letter-spacing: .1em; text-transform: uppercase; }

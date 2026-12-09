@@ -78,7 +78,7 @@
     const d = dimensions();
     return keys().every(key => Number.isFinite(d[key]) && d[key] > 0 && d[key] <= 15);
   }
-  function text(ctx, value, x, y) { ctx.fillStyle = '#dce4d9'; ctx.font = '15px Arial'; ctx.fillText(value, x, y); }
+  function text(ctx, value, x, y) { ctx.fillStyle = '#dce4d9'; ctx.font = '15px Arial'; ctx.fillText(I18n.text(value), x, y); }
   function draw() {
     const ctx = plan.getContext('2d'), d = dimensions(), k = keys();
     ctx.clearRect(0, 0, plan.width, plan.height);
@@ -197,6 +197,7 @@
     if (!check()) return;
     apply(draft); dialog.close();
   });
+  document.addEventListener('languagechange', () => { if (dialog.open) draw(); });
   root.DrawingEditors = {
     open(nextKind, state, index, system, fieldUnits, callback) {
       kind = nextKind; selected = index; draft = JSON.parse(JSON.stringify(state)); source = 0; apply = callback; gesture = null;

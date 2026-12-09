@@ -392,7 +392,7 @@
     ctx.lineWidth = 3; line(center, handle, '#f4ffa5');
     ctx.beginPath(); ctx.arc(...handle, 9, 0, Math.PI * 2); ctx.fillStyle = '#dcff82'; ctx.fill(); ctx.strokeStyle = '#15200c'; ctx.stroke();
     ctx.font = 'bold 16px Arial'; ctx.fillStyle = '#f4ffa5';
-    ctx.fillText(b.angle + '° · crans de 15°', center[0] + 12, center[1] - 14);
+    ctx.fillText(I18n.text(b.angle + '° · crans de 15°'), center[0] + 12, center[1] - 14);
     rotationGuide = { center, ring, handle };
   }
   function hitsRotationGuide(pos) {
@@ -807,5 +807,6 @@
     } catch (error) { showError('Impossible d’ouvrir le projet : ' + error.message); }
     event.target.value = '';
   });
+  document.addEventListener('languagechange', () => { draw(); drawMicrophoneCurve(); });
   updateUnits(); fill(); schedule();
 })();

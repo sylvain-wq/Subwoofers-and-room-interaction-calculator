@@ -2,6 +2,8 @@
 
 Application indépendante et expérimentale de placement de caissons dans une pièce rectangulaire ou en L, à plafond plat ou toit à deux pans. Elle fonctionne localement, sans installation ni accès Internet : ouvrir `index.html` dans un navigateur moderne.
 
+Le bouton **English / Français**, en haut à droite, change la langue de l'interface, des fenêtres, des aides et des messages de calcul. Le français est utilisé à l'ouverture. Changer de langue ne modifie ni les unités, ni les réglages, ni le projet JSON, et conserve les saisies en cours. Les traductions sont locales et indépendantes du projet de référence.
+
 ## Dépôt et publication web
 
 - Dépôt : [Subwoofers and room interaction calculator](https://github.com/sylvain-wq/Subwoofers-and-room-interaction-calculator).

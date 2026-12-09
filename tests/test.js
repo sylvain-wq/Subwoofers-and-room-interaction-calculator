@@ -946,6 +946,33 @@
         el('response-file').dispatchEvent(new win.Event('change', { bubbles: true }));
         await read; await Promise.resolve();
       };
+      await testAsync('langue : interface et messages dynamiques sans modifier le projet ou les saisies', async () => {
+        const before = await savedProject(), label = el('mic-x-unit').getAttribute('aria-label');
+        const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+        try {
+          el('language-toggle').click();
+          assert(doc.documentElement.lang === 'en' && doc.title === 'Subwoofer Placement in a Room', 'langue ou titre anglais absent');
+          assert(el('edit-room').textContent === 'Edit' && el('mic-title').textContent === 'Measurement microphone' && el('view-top').textContent === 'Ceiling', 'interface partiellement traduite');
+          assert(el('driver-preset').value === 'Flat baseline (0 dB)' && /Unit/.test(el('mic-x-unit').getAttribute('aria-label')), 'valeur descriptive ou accessibilité non traduite');
+          assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'traduction modifiant le projet');
+          el('add').click(); await tick();
+          assert(el('sub-dialog-title').textContent === 'Create S2' && el('sub-list').lastElementChild.getAttribute('aria-label') === 'Edit S2', 'nouveaux éléments non traduits');
+          el('sub-cancel').click(); el('edit-room').click();
+          input('room-x', 50); await tick();
+          assert(/outside allowed range/.test(el('error').textContent) && /Correct the fields/.test(el('error').textContent), 'erreur dynamique non traduite');
+          el('language-toggle').click();
+          assert(doc.documentElement.lang === 'fr' && el('room-dialog').open && el('room-x').value === '50', 'changement de langue perdant la saisie ou fermant la fenêtre');
+          assert(/valeur hors limites/.test(el('error').textContent) && el('edit-room').textContent === 'Modifier', 'retour au français non fidèle');
+          el('room-cancel').click();
+          assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'aller-retour de langue modifiant le projet');
+          assert(el('mic-x-unit').getAttribute('aria-label') === label, 'attribut original non restauré');
+        } finally {
+          if (doc.documentElement.lang !== 'fr') el('language-toggle').click();
+          if (el('sub-dialog').open) el('sub-cancel').click();
+          if (el('room-dialog').open) el('room-cancel').click();
+          await upload(JSON.stringify(before));
+        }
+      });
       await testAsync('micro interface : pièce, dessin et activation recentrent sans perdre l’annulation', async () => {
         const backup = await savedProject();
         const configured = JSON.parse(JSON.stringify(backup));
