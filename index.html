@@ -224,6 +224,12 @@
           </div>
         </div>
       </div>
+      <section id="mic-response" class="mic-response" aria-labelledby="mic-response-title" hidden>
+        <h3 id="mic-response-title">Réponse au microphone · 15–100 Hz</h3>
+        <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
+        <p id="mic-status" class="status" role="status" aria-live="polite"></p>
+        <small>Pression omnidirectionnelle au point de la capsule, somme de tous les subs. Référence unique : maximum de cette courbe = 0 dB (pas de SPL absolu). Pas de 1 Hz, sans lissage ; affichage limité à −60 dB. En pièce en L ou à toit incliné, le balayage numérique peut être long ; déplacer le micro ou le désactiver annule la mesure en cours.</small>
+      </section>
       <p id="selection-status" class="status"></p>
       <p class="status" data-room-adjustment role="status" hidden></p>
       <small>Cube en haut à droite : cliquez sur une face pour l'aligner, sur une flèche pour pivoter de 45°, ou sur Perspective pour revenir à la vue oblique.</small>
@@ -233,12 +239,6 @@
       <div class="legend"><span>Creux ≤ −30 dB</span><div class="gradient"></div><span>Maximum 0 dB</span></div>
       <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
       <p id="calculation-status" class="status" role="status" aria-live="polite"></p>
-      <section id="mic-response" class="mic-response" aria-labelledby="mic-response-title" hidden>
-        <h3 id="mic-response-title">Réponse au microphone · 15–100 Hz</h3>
-        <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
-        <p id="mic-status" class="status" role="status" aria-live="polite"></p>
-        <small>Pression omnidirectionnelle au point de la capsule, somme de tous les subs. Référence unique : maximum de cette courbe = 0 dB (pas de SPL absolu). Pas de 1 Hz, sans lissage ; affichage limité à −60 dB. En pièce en L ou à toit incliné, le balayage numérique peut être long ; déplacer le micro ou le désactiver annule la mesure en cours.</small>
-      </section>
       <details>
         <summary>Hypothèses et limites du modèle</summary>
         <p>Pièce rectangulaire à plafond plat : somme des modes à parois rigides jusqu'à 160 Hz, avec amortissement Q. Pièce en L et/ou toit à deux pans : résolution numérique 3D de Helmholtz sur une grille de volumes finis, avec parois rigides en escalier et pertes uniformes Q. La résolution, le nombre de cellules et le résidu sont affichés ; un petit résidu ne garantit pas la précision du maillage. Le calcul reste expérimental et qualitatif.</p>

@@ -1413,6 +1413,8 @@
         el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
         const status = await finished;
         assert(/^86 points/.test(status) && !el('mic-response').hidden && !el('mic-controls').hidden && el('mic-power-state').textContent === 'On', status);
+        const stageBounds = doc.querySelector('.viewer-stage').getBoundingClientRect(), responseBounds = el('mic-response').getBoundingClientRect();
+        assert(responseBounds.top >= stageBounds.bottom && responseBounds.bottom <= el('selection-status').getBoundingClientRect().top, 'courbe micro non placée entre la vue et les textes explicatifs');
         input('mic-height', 1.5);
         assert(Number(el('mic-z').value) === 1500 && /1500 mm/.test(el('mic-height-value').textContent), 'hauteur micro sans effet');
         fieldUnit('mic-z', 'm'); assert(Number(el('mic-z').value) === 1.5, 'unité micro non indépendante');
