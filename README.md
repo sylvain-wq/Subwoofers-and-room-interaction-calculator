@@ -18,6 +18,10 @@ The header player offers **Emerge and Unfold**, with looping playback, Play / Pa
 
 The enlarged **English / Français** button is at least 156 × 48 pixels. It stays beside the player in a centered header limited to 1400 pixels, rather than at the far edge of wide screens.
 
+## Support the project
+
+The header's **Buy me a tea · PayPal** link opens PayPal in a new tab for an optional, one-time donation in **CAD**, with no preset amount or subscription. PayPal handles checkout; the application does not collect payment details, load a payment SDK, or make a payment automatically. The link and invitation follow the French/English language toggle.
+
 ## Repository and web publishing
 
 - Repository: [Subwoofers and room interaction calculator](https://github.com/sylvain-wq/Subwoofers-and-room-interaction-calculator).
