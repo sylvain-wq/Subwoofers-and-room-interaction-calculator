@@ -84,11 +84,12 @@
     const d = dimensions(), k = keys(), max = kind === 'room' ? 15 : 3;
     if (kind === 'room') {
       const scale = Math.min(440 / d.x, 340 / d.y);
-      return { extent: 350 / scale, scale, x: (650 - d.x * scale) / 2, y: (500 + d.y * scale) / 2 };
+      return { extent: 350 / scale, scale, x: (650 - d.x * scale) / 2, y: (500 - d.y * scale) / 2, yDirection: 1 };
     }
     const extent = Math.min(max, Math.max(kind === 'room' ? 6 : 1, Math.max(d[k[0]], d[k[1]]) * 1.2));
-    return { extent, scale: 350 / extent, x: 90, y: 430 };
+    return { extent, scale: 350 / extent, x: 90, y: 430, yDirection: -1 };
   }
+  const planPoint = (t, x, y) => [t.x + x * t.scale, t.y + t.yDirection * y * t.scale];
   function faceTransform() {
     const [w, h] = RoomGeometry.faceSize(box(), emitter().face);
     const scale = Math.min(500 / w, 320 / h);
@@ -107,7 +108,7 @@
       return;
     }
     const t = { ...(gesture && gesture.type === 'plan' ? gesture.transform : planTransform()) };
-    if (gesture && gesture.offset && kind === 'room') { t.x += gesture.offset[0] * t.scale; t.y -= gesture.offset[1] * t.scale; }
+    if (gesture && gesture.offset && kind === 'room') { t.x += gesture.offset[0] * t.scale; t.y += gesture.offset[1] * t.scale; }
     const w = d[k[0]] * t.scale, h = d[k[1]] * t.scale;
     ctx.strokeStyle = '#2c352d'; ctx.lineWidth = 1;
     if (kind === 'room') {
@@ -124,14 +125,14 @@
     }
     const outline = kind === 'room' ? RoomShape.polygon(d) : [[0, 0], [d[k[0]], 0], [d[k[0]], d[k[1]]], [0, d[k[1]]]];
     ctx.beginPath();
-    outline.forEach(([x, y], i) => i ? ctx.lineTo(t.x + x * t.scale, t.y - y * t.scale) : ctx.moveTo(t.x + x * t.scale, t.y - y * t.scale));
+    outline.forEach(([x, y], i) => i ? ctx.lineTo(...planPoint(t, x, y)) : ctx.moveTo(...planPoint(t, x, y)));
     ctx.closePath(); ctx.fillStyle = '#a5cf2d28'; ctx.fill();
     ctx.strokeStyle = '#a5cf2d'; ctx.lineWidth = 2; ctx.stroke();
     if (kind === 'room' && d.roof === 'gable') {
       ctx.setLineDash([6, 4]);
       for (const edge of RoomShape.ridge(d)) {
-        ctx.beginPath(); ctx.moveTo(t.x + edge[0][0] * t.scale, t.y - edge[0][1] * t.scale);
-        ctx.lineTo(t.x + edge[1][0] * t.scale, t.y - edge[1][1] * t.scale); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(...planPoint(t, ...edge[0]));
+        ctx.lineTo(...planPoint(t, ...edge[1])); ctx.stroke();
       }
       ctx.setLineDash([]);
     }
@@ -139,11 +140,11 @@
       const ratio = plan.width / plan.getBoundingClientRect().width, radius = 6 * ratio, fontSize = Math.max(13, 12 * ratio);
       if (boundary && !boundary.corner) {
         const a = outline[boundary.index], b = outline[(boundary.index + 1) % outline.length];
-        ctx.beginPath(); ctx.moveTo(t.x + a[0] * t.scale, t.y - a[1] * t.scale); ctx.lineTo(t.x + b[0] * t.scale, t.y - b[1] * t.scale);
+        ctx.beginPath(); ctx.moveTo(...planPoint(t, ...a)); ctx.lineTo(...planPoint(t, ...b));
         ctx.strokeStyle = '#ffdb70'; ctx.lineWidth = 4; ctx.stroke();
       }
       outline.forEach(([x, y], i) => {
-        ctx.beginPath(); ctx.arc(t.x + x * t.scale, t.y - y * t.scale, radius, 0, 2 * Math.PI);
+        ctx.beginPath(); ctx.arc(...planPoint(t, x, y), radius, 0, 2 * Math.PI);
         ctx.fillStyle = boundary && boundary.corner && boundary.index === i ? '#ffdb70' : '#dfff99';
         ctx.fill(); ctx.strokeStyle = '#172017'; ctx.lineWidth = 2; ctx.stroke();
       });
@@ -151,7 +152,7 @@
         const b = outline[(i + 1) % outline.length], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.hypot(dx, dy);
         const label = display(length, 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1];
         const x = t.x + (a[0] + b[0]) / 2 * t.scale + dy / length * 18 * ratio;
-        const y = t.y - (a[1] + b[1]) / 2 * t.scale + dx / length * 18 * ratio;
+        const y = t.y + (a[1] + b[1]) / 2 * t.scale - dx / length * 18 * ratio;
         ctx.font = fontSize + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         const width = ctx.measureText(label).width + 8 * ratio, height = fontSize + 6 * ratio;
         ctx.fillStyle = '#141b14'; ctx.fillRect(x - width / 2, y - height / 2, width, height); text(ctx, label, x, y, fontSize);
@@ -181,7 +182,7 @@
     text(fc, '0', f.x - 18, f.y + 18);
   }
   function hitBoundary(position, transform, corners = true) {
-    const points = RoomShape.polygon(draft.room).map(([x, y]) => [transform.x + x * transform.scale, transform.y - y * transform.scale]);
+    const points = RoomShape.polygon(draft.room).map(([x, y]) => planPoint(transform, x, y));
     const tolerance = 12 * plan.width / plan.getBoundingClientRect().width;
     const corner = points.findIndex(p => Math.hypot(position[0] - p[0], position[1] - p[1]) <= tolerance);
     if (corners && corner >= 0) return { index: corner, corner: true };
@@ -249,7 +250,7 @@
     const p = coordinates(plan, event), t = gesture.transform, d = dimensions(), k = keys();
     if (kind === 'room') {
       try {
-        const delta = [p[0] - gesture.start[0], gesture.start[1] - p[1]].map(v => Math.round(v / t.scale * 1000) / 1000);
+        const delta = [p[0] - gesture.start[0], p[1] - gesture.start[1]].map(v => Math.round(v / t.scale * 1000) / 1000);
         const moved = RoomShape.moveBoundary(gesture.original.room, boundary.index, delta, boundary.corner);
         const next = JSON.parse(JSON.stringify(gesture.original)); next.room = moved.room;
         Acoustics.validate({ ...next, boxes: [], microphone: next.microphone && { ...next.microphone, enabled: false } });

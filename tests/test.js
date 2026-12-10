@@ -811,6 +811,44 @@
           await upload(JSON.stringify(backup)); el('view-reset').click();
         }
       });
+      await testAsync('éditeur : contour asymétrique identique à la vue plafond sans modifier le projet', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
+        configured.room = RoomShape.normalize({ x: 4, y: 5, z: 2.6, q: 20, roof: 'gable', eaveZ: 1.8,
+          shape: 'polygon', vertices: [[0, 0], [4, 0], [4, 2], [.7, 2.1], [.7, 5], [0, 5]] });
+        configured.boxes = []; configured.microphone = { enabled: false, x: .3, y: 1, z: 1.2 };
+        try {
+          await upload(JSON.stringify(configured)); changeUnit('mm');
+          const before = await savedProject();
+          const sceneCanvas = el('scene'), sceneContext = sceneCanvas.getContext('2d'), originalMove = sceneContext.moveTo, originalLine = sceneContext.lineTo;
+          const segments = []; let start;
+          sceneContext.moveTo = function (x, y) { start = [x, y]; return originalMove.call(this, x, y); };
+          sceneContext.lineTo = function (x, y) { if (start) segments.push([start, [x, y]]); start = [x, y]; return originalLine.call(this, x, y); };
+          try { el('view-top').click(); } finally { sceneContext.moveTo = originalMove; sceneContext.lineTo = originalLine; }
+          el('edit-room').click(); el('draw-room').click();
+          const context = el('drawing-plan').getContext('2d'), originalArc = context.arc, handles = [];
+          context.arc = function (x, y, ...args) { handles.push([x, y]); return originalArc.call(this, x, y, ...args); };
+          try { change('drawing-shape', 'polygon'); } finally { context.arc = originalArc; }
+          const vertices = configured.room.vertices, planScale = Math.min(440 / 4, 340 / 5), planX = (650 - 4 * planScale) / 2, planY = (500 - 5 * planScale) / 2;
+          const viewScale = Math.min(780 / 9, 570 / (.42 * 9 + .86 * 2.6)), vertical = Math.hypot(.42, .86);
+          const close = (a, b) => near(a[0], b[0], 1e-6) && near(a[1], b[1], 1e-6);
+          assert(handles.length === vertices.length, 'poignées du contour absentes');
+          const projected = handles.map(p => [500 + ((p[0] - planX) / planScale - 2) * viewScale,
+            355 + vertical * ((p[1] - planY) / planScale - 2.5) * viewScale]);
+          projected.forEach((point, i) => {
+            const next = projected[(i + 1) % projected.length];
+            assert(segments.some(([a, b]) => close(a, point) && close(b, next)), 'mur inversé entre le plan et la vue plafond');
+          });
+          el('drawing-apply').click(); el('room-apply').click();
+          const after = await savedProject();
+          assert(Object.keys(before.room).length === Object.keys(after.room).length
+            && Object.keys(before.room).every(key => JSON.stringify(before.room[key]) === JSON.stringify(after.room[key])),
+          'ouverture du plan modifiant les coordonnées');
+        } finally {
+          if (el('drawing-dialog').open) el('drawing-cancel').click();
+          if (el('room-dialog').open) el('room-cancel').click();
+          await upload(JSON.stringify(backup)); el('view-reset').click();
+        }
+      });
       await testAsync('éditeur : arêtes cotées, coin indépendant, croisement rejeté et JSON polygonal', async () => {
         const backup = await savedProject();
         try {
@@ -821,15 +859,15 @@
           assert(labels.filter(text => /^[\d.]+ mm$/.test(text)).length === 6 && !el('drawing-overall').open, 'longueurs des six arêtes absentes ou cotes latérales dépliées');
           change('drawing-shape', 'rectangle');
           const width = Number(el('drawing-w').value) / 1000, depth = Number(el('drawing-d').value) / 1000;
-          const scale = Math.min(440 / width, 340 / depth), x = (650 - width * scale) / 2, y = (500 + depth * scale) / 2;
-          pointer(plan, 'pointerdown', x + width * scale, y - depth * scale);
-          pointer(plan, 'pointermove', x + (width - .4) * scale, y - (depth - .3) * scale);
-          pointer(plan, 'pointerup', x + (width - .4) * scale, y - (depth - .3) * scale);
+          const scale = Math.min(440 / width, 340 / depth), x = (650 - width * scale) / 2, y = (500 - depth * scale) / 2;
+          pointer(plan, 'pointerdown', x + width * scale, y + depth * scale);
+          pointer(plan, 'pointermove', x + (width - .4) * scale, y + (depth - .3) * scale);
+          pointer(plan, 'pointerup', x + (width - .4) * scale, y + (depth - .3) * scale);
           assert(el('drawing-shape').value === 'polygon' && el('drawing-error').hidden, 'coin indépendant indisponible');
-          pointer(plan, 'pointerdown', x + (width - .4) * scale, y - (depth - .3) * scale);
-          pointer(plan, 'pointermove', x - scale, y - depth * scale / 2);
+          pointer(plan, 'pointerdown', x + (width - .4) * scale, y + (depth - .3) * scale);
+          pointer(plan, 'pointermove', x - scale, y + depth * scale / 2);
           assert(!el('drawing-error').hidden, 'mur croisé accepté');
-          pointer(plan, 'pointerup', x - scale, y - depth * scale / 2);
+          pointer(plan, 'pointerup', x - scale, y + depth * scale / 2);
           el('drawing-apply').click(); el('room-apply').click();
           const saved = await savedProject();
           assert(saved.room.shape === 'polygon' && near(saved.room.vertices[2][0], width - .4, .0011)
@@ -856,7 +894,7 @@
         try {
           await upload(JSON.stringify(configured)); changeUnit('mm');
           el('edit-room').click(); el('draw-room').click();
-          const plan = el('drawing-plan'), button = el('drawing-split'), scale = 68, x = 189, y = 420;
+          const plan = el('drawing-plan'), button = el('drawing-split'), scale = 68, x = 189, y = 80;
           const click = (px, py) => { pointer(plan, 'pointerdown', px, py); pointer(plan, 'pointerup', px, py); };
           button.click(); button.click();
           assert(button.getAttribute('aria-pressed') === 'false', 'outil non annulable par son bouton');
@@ -877,7 +915,7 @@
           assert(split.room.vertices.length === 5 && near(split.room.vertices[1][0], 1.4, 1e-9) && split.room.vertices[1][1] === 0, 'clic non projeté sur le mur ou point non sauvegardé');
           el('edit-room').click(); el('draw-room').click();
           pointer(plan, 'pointerdown', x + 1.4 * scale, y);
-          pointer(plan, 'pointermove', x + 1.4 * scale, y - .5 * scale); pointer(plan, 'pointerup', x + 1.4 * scale, y - .5 * scale);
+          pointer(plan, 'pointermove', x + 1.4 * scale, y + .5 * scale); pointer(plan, 'pointerup', x + 1.4 * scale, y + .5 * scale);
           el('drawing-apply').click(); el('room-apply').click();
           const moved = await savedProject();
           assert(near(moved.room.vertices[1][1], .5, 1e-9)
@@ -885,7 +923,7 @@
           await upload(JSON.stringify(moved));
           assert(JSON.stringify((await savedProject()).room) === JSON.stringify(moved.room), 'coin perdu au rechargement');
           el('edit-room').click(); el('draw-room').click(); button.click();
-          click(x, y - 2.5 * scale);
+          click(x, y + 2.5 * scale);
           assert(el('drawing-error').hidden && button.getAttribute('aria-pressed') === 'false', 'mur de fermeture non séparable');
           el('drawing-cancel').click(); el('room-cancel').click();
           assert(JSON.stringify((await savedProject()).room) === JSON.stringify(moved.room), 'annulation conservant le coin ajouté');
@@ -893,6 +931,29 @@
           if (el('drawing-dialog').open) el('drawing-cancel').click();
           if (el('room-dialog').open) el('room-cancel').click();
           if (doc.documentElement.lang !== 'fr') el('language-toggle').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
+      await testAsync('éditeur : déplacement du mur Y minimum et conservation des positions relatives', async () => {
+        const backup = await savedProject(), configured = { ...backup, room: RoomShape.normalize(scene().room), boxes: scene().boxes,
+          microphone: { enabled: false, x: 2, y: 2.5, z: 1.2 } };
+        configured.boxes[0].y = 2;
+        try {
+          await upload(JSON.stringify(configured)); changeUnit('mm');
+          el('edit-room').click(); el('draw-room').click();
+          const plan = el('drawing-plan'), context = plan.getContext('2d'), arc = context.arc, handles = [];
+          pointer(plan, 'pointerdown', 325, 80);
+          context.arc = function (x, y, ...args) { handles.push([x, y]); return arc.call(this, x, y, ...args); };
+          try { pointer(plan, 'pointermove', 325, 114); } finally { context.arc = arc; }
+          assert(handles.length === 4 && near(handles[0][1], 114, .01), 'mur décalé dans le mauvais sens pendant le glissement');
+          pointer(plan, 'pointerup', 325, 114);
+          el('drawing-apply').click(); el('room-apply').click();
+          const saved = await savedProject();
+          assert(near(saved.room.y, 4.5, 1e-9) && near(saved.boxes[0].y, 1.5, 1e-9)
+            && near(saved.microphone.y, 2, 1e-9), 'coordonnées relatives non conservées après déplacement du mur');
+        } finally {
+          if (el('drawing-dialog').open) el('drawing-cancel').click();
+          if (el('room-dialog').open) el('room-cancel').click();
           await upload(JSON.stringify(backup));
         }
       });
