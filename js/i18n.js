@@ -43,6 +43,7 @@
     "Modèle simplifié : les résultats sont relatifs et ne remplacent pas une mesure acoustique.": "Simplified model: results are relative and do not replace acoustic measurements.",
     "Scène": "Scene",
     "faire attention à la souris, elle parle !": "Watch out for the mouse, she talks!",
+    "Dépôt GitHub du projet (nouvel onglet)": "Project GitHub repository (opens in a new tab)",
     "Vous aimez et utilisez l'application ?": "Enjoy using this app?",
     "Offrez-moi un thé · PayPal": "Buy me a tea · PayPal",
     "Montant libre · devise conseillée : CAD": "Any amount · suggested currency: CAD",

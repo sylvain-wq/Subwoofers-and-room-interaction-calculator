@@ -655,10 +655,15 @@
     test('interface : anglais par défaut et français disponible', () => {
       assert(!el('cabinet-obstacles'), 'ancien choix de modèle encore présent');
       assert(doc.documentElement.lang === 'en' && el('language-toggle').textContent === 'Français', 'anglais non sélectionné par défaut');
+      const github = el('github-link');
+      assert(github.href === 'https://github.com/sylvain-wq/Subwoofers-and-room-interaction-calculator'
+        && github.target === '_blank' && github.relList.contains('noopener') && github.relList.contains('noreferrer')
+        && github.getAttribute('aria-label') === 'Project GitHub repository (opens in a new tab)', 'lien GitHub incorrect ou non traduit');
       assert(/hold CTRL \+ mouse/.test(doc.querySelector('input[value="view"]').parentElement.textContent), 'geste de rotation non expliqué');
       assert(el('rotate-array').textContent === 'Rotate array by 90°' && /response preview/.test(el('response-preview').getAttribute('aria-label')), 'nouveaux contrôles non traduits');
       win.I18n.setLanguage('fr');
       assert(doc.documentElement.lang === 'fr' && el('language-toggle').textContent === 'English', 'français indisponible');
+      assert(github.getAttribute('aria-label') === 'Dépôt GitHub du projet (nouvel onglet)', 'accessibilité du lien GitHub non rétablie en français');
     });
     test('scène : pièce unique de 12 × 15 × 8 pieds et liste S1', () => {
       assert(near(Number(el('room-x').value), 3657.6, 1e-8) && Number(el('room-y').value) === 4572 && Number(el('room-z').value) === 2438.4, 'dimensions par défaut incorrectes');

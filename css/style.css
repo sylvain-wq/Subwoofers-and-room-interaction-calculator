@@ -27,6 +27,8 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Aria
 h1 { font: 700 clamp(2rem, 4vw, 3.5rem)/1.12 Georgia, serif; letter-spacing: -.035em; margin: 10px auto 15px; }
 .header p { margin: 8px auto; }
 .header .mouse-notice { color: var(--accent); font-size: .85rem; }
+.project-link { color: var(--accent); }
+.project-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .tea-support { max-width: 1692px; margin: 18px auto 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; text-align: left; }
 .tea-support p { margin: 0; }
 .tea-support .button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; text-decoration: none; }

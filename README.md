@@ -24,7 +24,7 @@ The header's **Buy me a tea · PayPal** button opens the owner's PayPal.Me link 
 
 ## Repository and web publishing
 
-- Repository: [Subwoofers and room interaction calculator](https://github.com/sylvain-wq/Subwoofers-and-room-interaction-calculator).
+- Repository: [Subwoofers and room interaction calculator](https://github.com/sylvain-wq/Subwoofers-and-room-interaction-calculator), also available through the **GitHub** link in the page header.
 - Published application: [open the calculator](https://sylvain-wq.github.io/Subwoofers-and-room-interaction-calculator/).
 - Validated changes are committed and pushed. **Pushing does not publish the website.**
 - Follow changes locally by opening `index.html` and refreshing after updates. **Publish to GitHub Pages only when explicitly requested**, then verify the published version.
