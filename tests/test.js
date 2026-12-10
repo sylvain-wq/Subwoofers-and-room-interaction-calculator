@@ -550,6 +550,12 @@
       canvas.setPointerCapture = () => {};
       canvas.dispatchEvent(new win.PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: rect.left + x * rect.width / canvas.width, clientY: rect.top + y * rect.height / canvas.height, ...options }));
     }
+    test('interface : anglais par défaut et français disponible', () => {
+      assert(doc.documentElement.lang === 'en' && el('language-toggle').textContent === 'Français', 'anglais non sélectionné par défaut');
+      assert(el('rotate-array').textContent === 'Rotate array by 90°' && /response preview/.test(el('response-preview').getAttribute('aria-label')), 'nouveaux contrôles non traduits');
+      win.I18n.setLanguage('fr');
+      assert(doc.documentElement.lang === 'fr' && el('language-toggle').textContent === 'English', 'français indisponible');
+    });
     test('scène : pièce unique de 12 × 15 × 8 pieds et liste S1', () => {
       assert(near(Number(el('room-x').value), 3657.6, 1e-8) && Number(el('room-y').value) === 4572 && Number(el('room-z').value) === 2438.4, 'dimensions par défaut incorrectes');
       assert(el('sub-list').children.length === 1 && el('sub-list').querySelector('.sub-card').getAttribute('aria-label') === 'Sélectionner S1', 'liste S1 absente');
@@ -589,8 +595,12 @@
     });
     test('interface : volume 3D affiché par défaut', () => {
       assert(el('heatmap-mode').value === 'volume' && el('slice-control').hidden && !el('opacity-control').hidden, 'la coupe est encore le mode par défaut');
+      const scene = el('scene').getBoundingClientRect(), camera = doc.querySelector('.camera-overlay').getBoundingClientRect();
+      assert(camera.left >= scene.left && camera.top >= scene.top && camera.right <= scene.right && camera.bottom <= scene.bottom
+        && scene.right - camera.right < 12 && scene.bottom - camera.bottom < 12, 'navigation hors du coin inférieur droit de la vue');
     });
     test('éditeur réponse : base plate, points, PEQ et annulation de la fenêtre du sub', () => {
+      const preview = el('response-preview').toDataURL();
       assert(el('driver-preset').value === 'Base plate (0 dB)', 'nouveau sub non plat');
       el('sub-list').querySelector('[data-edit-sub]').click(); el('edit-response').click();
       assert(el('response-dialog').open && el('response-mode').value === 'flat', 'éditeur non ouvert à plat');
@@ -607,12 +617,55 @@
       assert(el('response-filters').children.length === 1 && el('response-error').hidden, 'PEQ non éditable');
       el('response-apply').click();
       assert(!el('response-dialog').open && el('driver-preset').value === 'Courbe personnalisée' && /1 filtre/.test(el('response-summary').textContent), 'réponse non appliquée');
+      assert(el('response-preview').toDataURL() !== preview, 'aperçu non actualisé après application');
       el('sub-cancel').click();
-      assert(el('driver-preset').value === 'Base plate (0 dB)', 'annulation du sub sans effet sur la réponse');
+      assert(el('driver-preset').value === 'Base plate (0 dB)' && el('response-preview').toDataURL() === preview, 'annulation du sub sans effet sur la réponse ou son aperçu');
       el('edit-response').click(); el('response-add-filter').click(); el('response-cancel').click();
       assert(/0 filtre/.test(el('response-summary').textContent), 'annulation de la réponse sans effet');
     });
+    test('éditeur réponse : PEQ personnalisé, aperçu du bypass et remise à plat', () => {
+      const preview = el('response-preview').toDataURL();
+      el('edit-response').click(); el('response-add-filter').click();
+      const gain = el('response-filters').querySelector('[data-key="gain"]');
+      gain.value = 6; gain.dispatchEvent(new win.Event('change', { bubbles: true }));
+      el('response-apply').click();
+      assert(el('driver-preset').value === 'Courbe personnalisée' && el('response-preview').toDataURL() !== preview, 'PEQ seul non reconnu ou aperçu inchangé');
+      el('edit-response').click();
+      assert(el('response-mode').value === 'flat', 'PEQ convertissant la base acoustique');
+      el('response-eq').checked = false; el('response-apply').click();
+      assert(el('driver-preset').value === 'Courbe personnalisée' && el('response-preview').toDataURL() === preview, 'bypass non respecté dans l’aperçu ou configuration perdue');
+      el('edit-response').click(); el('response-reset').click(); el('response-apply').click();
+      assert(el('driver-preset').value === 'Base plate (0 dB)' && el('response-preview').toDataURL() === preview, 'remise à plat sans effet');
+    });
     async function testPlacementAndMusic(savedProject, upload) {
+      await testAsync('interface arrays : rotation rapide de 90°, élévation solidaire et limites', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
+        configured.room = RoomShape.normalize({ x: 4, y: 5, z: 2.6, q: 20 });
+        configured.microphone.enabled = false;
+        const box = { ...configured.boxes[0], w: .5, d: .5, h: .5, x: 1, y: 1, z: .3, angle: 0, locked: false, arrayId: 1,
+          emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }] };
+        configured.boxes = [box, { ...JSON.parse(JSON.stringify(box)), x: 1.5 }];
+        try {
+          await upload(JSON.stringify(configured)); change('box-select', 0);
+          assert(!el('rotate-array').hidden && !el('rotate-array').disabled, 'rotation rapide absente');
+          el('rotate-array').click();
+          let result = await savedProject();
+          assert(result.boxes.every(b => b.angle === 90 && near(b.z, .3, 1e-8)) && near(result.boxes[1].y, 1.5, 1e-8) && el('array-axis').value === 'y', 'rotation du groupe ou axe incorrect');
+          input('sub-height', .7);
+          result = await savedProject();
+          assert(result.boxes.every(b => near(b.z, .7, 1e-8)), 'élévation du groupe après rotation impossible');
+          el('lock-sub').click(); el('rotate-array').click();
+          assert(el('rotate-array').disabled && Number(el('box-angle').value) === 90, 'rotation rapide d’un groupe verrouillé');
+          el('unlock-sub').click(); el('detach-array').click();
+          assert(el('rotate-array').hidden, 'rotation array visible sur un sub isolé');
+          configured.room.x = 2;
+          configured.boxes.forEach((b, i) => { b.d = 1.2; b.x = .25; b.y = .25 + i * 1.2; });
+          await upload(JSON.stringify(configured)); change('box-select', 0);
+          assert(el('error').hidden && !el('rotate-array').disabled, 'configuration de rotation impossible non chargée');
+          el('rotate-array').click();
+          assert(!el('error').hidden && Number(el('box-angle').value) === 0, 'rotation impossible acceptée ou échec silencieux');
+        } finally { await upload(JSON.stringify(backup)); }
+      });
       await testAsync('interface : rotation au mur réversible et déplacement extérieur sans rebond', async () => {
         const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
         configured.room = RoomShape.normalize({ x: 4, y: 5, z: 2.6, q: 20 });
@@ -635,11 +688,11 @@
           pointer(el('scene'), 'pointerdown', x, y); pointer(el('scene'), 'pointermove', x - 1000, y + 80); pointer(el('scene'), 'pointerup', x - 1000, y + 80);
           const moved = await savedProject();
           assert(el('error').hidden && near(moved.boxes[0].x, 0, 1e-8) && moved.boxes[0].y > 1.5, 'sub revenu au point initial au lieu de suivre le mur');
-          doc.querySelector('input[name="placement-tool"][value="rotate"]').checked = true;
           for (const angle of [45, 0]) {
-            const current = (await savedProject()).boxes[0], px = 500 + (current.x + .4 - 2) * scale;
-            const py = 355 + (current.y + .25 - 2.5) * vertical * scale, dx = (angle - current.angle) * 3;
-            pointer(el('scene'), 'pointerdown', px, py); pointer(el('scene'), 'pointermove', px + dx, py); pointer(el('scene'), 'pointerup', px + dx, py);
+            const current = (await savedProject()).boxes[0], radius = 75 / scale;
+            const point = a => [500 + (current.x + .4 + radius * Math.sin(a * Math.PI / 180) - 2) * scale,
+              355 + (current.y + .25 - radius * Math.cos(a * Math.PI / 180) - 2.5) * vertical * scale];
+            pointer(el('scene'), 'pointerdown', ...point(current.angle)); pointer(el('scene'), 'pointermove', ...point(angle)); pointer(el('scene'), 'pointerup', ...point(angle));
             const placed = (await savedProject()).boxes[0];
             assert(el('error').hidden && placed.angle === angle && near(Math.min(...RoomShape.footprint(placed).map(p => p[0])), 0, 1e-8),
               'rotation souris au mur rejetée ou contact perdu entre deux gestes');
@@ -822,7 +875,7 @@
           assert(JSON.stringify((await savedProject()).boxes) === JSON.stringify(released.boxes), 'Ctrl + Maj déplaçant les subs au lieu de la vue');
           el('view-top').click();
           pointer(canvas, 'dblclick', ...point(released.boxes[1].x + .25, 2.25));
-          assert(doc.querySelector('input[name="placement-tool"][value="rotate"]').checked, 'double clic sans rotation');
+          assert(doc.querySelector('input[name="placement-tool"][value="move"]').checked, 'double clic quittant le placement intégré');
           pointer(canvas, 'pointerdown', ...point(2.25, 2.25)); pointer(canvas, 'pointerup', ...point(2.25, 2.25));
           assert(doc.querySelector('input[name="placement-tool"][value="move"]').checked, 'nouvelle sélection restant en rotation');
           pointer(canvas, 'pointerdown', 5, 5); pointer(canvas, 'pointerup', 5, 5);
@@ -1076,11 +1129,13 @@
     });
     test('positionnement : rotation souris et conservation des sources', () => {
       input('box-x', 1200); input('box-y', 1200);
-      doc.querySelector('input[name="placement-tool"][value="rotate"]').checked = true;
       const canvas = el('scene'), c = Math.cos(-.55), s = Math.sin(-.55), scale = 780 / 9;
-      const x = 1.7 - 2, y = 1.7 - 2.5, z = .5 - 1.3;
-      const px = 500 + (c * x - s * y) * scale, py = 355 + (.42 * (s * x + c * y) - .86 * z) * scale;
-      pointer(canvas, 'pointerdown', px, py); pointer(canvas, 'pointermove', px + 270, py); pointer(canvas, 'pointerup', px + 270, py);
+      const radius = Math.max(Math.hypot(1, 1) / 2 + .15, 75 / scale);
+      const point = angle => {
+        const x = 1.7 + radius * Math.sin(angle * Math.PI / 180) - 2, y = 1.7 - radius * Math.cos(angle * Math.PI / 180) - 2.5;
+        return [500 + (c * x - s * y) * scale, 355 + (.42 * (s * x + c * y) - .86 * (.5 - 1.3)) * scale];
+      };
+      pointer(canvas, 'pointerdown', ...point(0)); pointer(canvas, 'pointermove', ...point(90)); pointer(canvas, 'pointerup', ...point(90));
       assert(Number(el('box-angle').value) === 90 && el('error').hidden, 'rotation à 90° non appliquée');
       assert(el('emitter-select').options.length === 1 && el('emitter-diameter').value === '30', 'source perdue en rotation');
     });
@@ -1107,22 +1162,27 @@
       assert(Number(el('box-angle').value) === -165, 'rotation après relâchement');
       assert(el('error').hidden, 'rotation invalide');
       input('box-angle', 90);
+      pointer(canvas, 'pointerdown', ...ringPoint(90)); pointer(canvas, 'pointermove', ...ringPoint(106));
+      const beforeOrbit = canvas.toDataURL();
+      pointer(canvas, 'pointermove', ...ringPoint(140), { ctrlKey: true }); pointer(canvas, 'pointerup', ...ringPoint(140), { ctrlKey: true });
+      assert(Number(el('box-angle').value) === 105 && canvas.toDataURL() !== beforeOrbit, 'Ctrl ne donne pas priorité à la caméra pendant la rotation par anneau');
+      input('box-angle', 90); el('view-reset').click();
     });
-    test('positionnement : double-clic sélectionnant un autre caisson et activant la rotation', () => {
+    test('positionnement : double-clic sélectionnant un autre caisson sans mode de rotation séparé', () => {
       el('add').click();
       doc.querySelector('input[name="placement-tool"][value="view"]').checked = true;
       const canvas = el('scene'), c = Math.cos(-.55), s = Math.sin(-.55), scale = 780 / 9;
       const x = 1.7 - 2, y = 1.7 - 2.5, z = .5 - 1.3;
       const px = 500 + (c * x - s * y) * scale, py = 355 + (.42 * (s * x + c * y) - .86 * z) * scale;
       pointer(canvas, 'dblclick', px, py);
-      assert(el('box-select').value === '0' && doc.querySelector('input[name="placement-tool"][value="rotate"]').checked, 'caisson non sélectionné ou rotation inactive');
+      assert(el('box-select').value === '0' && el('sub-movement-tools').hidden, 'caisson non sélectionné ou sélecteur de modes visible');
       assert(el('sub-lock-actions').hidden, 'choix de verrouillage ouverts pendant la rotation');
       assert(Number(el('box-angle').value) === 90, 'le double-clic a changé l’angle');
       pointer(canvas, 'pointermove', px + 90, py);
       assert(Number(el('box-angle').value) === 90, 'rotation sans glisser');
       pointer(canvas, 'pointerdown', px, py); pointer(canvas, 'pointermove', px + 90, py); pointer(canvas, 'pointerup', px + 90, py);
-      assert(Number(el('box-angle').value) === 120, 'glissement après double-clic sans effet');
-      input('box-angle', 90); change('box-select', 1); el('remove').click();
+      assert(Number(el('box-angle').value) === 90 && Number(el('box-x').value) !== 1200, 'le corps tourne au lieu de se déplacer');
+      input('box-x', 1200); input('box-y', 1200); input('box-angle', 90); change('box-select', 1); el('remove').click();
     });
     test('positionnement : double-clic sur le fond ou avec saisie invalide', () => {
       const canvas = el('scene');
@@ -1199,7 +1259,7 @@
     test('navigation : Ctrl prend la priorité sur un glissement de sub déjà commencé', () => {
       const canvas = el('scene'), scale = 780 / 9;
       const placement = () => ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join();
-      for (const tool of ['move', 'raise', 'rotate', 'pan']) {
+      for (const tool of ['move', 'raise', 'pan']) {
         el('view-front').click(); input('box-z', 500);
         doc.querySelector('input[name="placement-tool"][value="' + tool + '"]').checked = true;
         const x = 500 + (1.7 - 2) * scale, y = 355 - (.75 - 1.3) * Math.hypot(.42, .86) * scale;
@@ -1294,7 +1354,7 @@
       assert(!doc.querySelector('.camera-tools').hidden && doc.querySelector('input[name="placement-tool"][value="view"]').checked, 'navigation masquée ou mode de déplacement conservé');
       assert(canvas.getBoundingClientRect().left === bounds.left && canvas.getBoundingClientRect().width === bounds.width, 'la vue change de cadrage en masquant les outils');
       const before = ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join();
-      for (const tool of ['move', 'raise', 'rotate']) {
+      for (const tool of ['move', 'raise']) {
         doc.querySelector('input[name="placement-tool"][value="' + tool + '"]').checked = true;
         pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x + 80, y - 80); pointer(canvas, 'pointerup', x + 80, y - 80);
       }
@@ -1336,12 +1396,14 @@
       const x = 500 + (1.7 - 2) * scale, y = 355 - (.85 - 1.3) * Math.hypot(.42, .86) * scale;
       pointer(canvas, 'pointerdown', x, y); pointer(canvas, 'pointermove', x, y - 20); pointer(canvas, 'pointerup', x, y - 20);
       assert(Number(el('box-z').value) > 600 && el('error').hidden, 'vue de dessus non remplacée pour glissement vertical');
+      el('raise-sub').click();
+      assert(el('raise-sub').getAttribute('aria-pressed') === 'false' && doc.querySelector('input[name="placement-tool"][value="move"]').checked, 'réglage de hauteur impossible à quitter');
       input('sub-height', 0); el('view-reset').click();
     });
     test('clavier : déplacements, hauteur et arrêt aux limites sans blocage', () => {
       el('view-top').click();
-      const tool = doc.querySelector('input[name="placement-tool"][value="move"]'); tool.checked = true; tool.focus();
-      assert(key('ArrowRight', {}, tool).defaultPrevented && tool.checked, 'la flèche change le bouton radio au lieu de déplacer le sub');
+      const tool = el('raise-sub'); tool.focus();
+      assert(key('ArrowRight', {}, tool).defaultPrevented && doc.activeElement === tool, 'clavier inactif après utilisation des contrôles visibles');
       key('ArrowDown', { shiftKey: true });
       assert(near(Number(el('box-x').value), 1210, 1e-6) && near(Number(el('box-y').value), 1300, 1e-6), 'pas de 1 cm ou Maj de 10 cm incorrect : ' + el('box-x').value + ', ' + el('box-y').value);
       el('view-front').click(); key('ArrowUp');
@@ -1724,8 +1786,9 @@
         const status = await finished;
         assert(/^186 points/.test(status) && !el('mic-response').hidden && !el('mic-controls').hidden && el('mic-power-state').textContent === 'On', status);
         assert(!el('mic-progress').hidden && el('mic-progress').value === 186 && el('mic-progress').max === 186, 'barre non terminée');
-        const stageBounds = doc.querySelector('.viewer-stage').getBoundingClientRect(), responseBounds = el('mic-response').getBoundingClientRect();
+        const stageBounds = doc.querySelector('.canvas-wrap').getBoundingClientRect(), responseBounds = el('mic-response').getBoundingClientRect();
         assert(responseBounds.top >= stageBounds.bottom && responseBounds.bottom <= el('selection-status').getBoundingClientRect().top, 'courbe micro non placée entre la vue et les textes explicatifs');
+        assert(responseBounds.top - stageBounds.bottom <= 12, 'courbe micro trop éloignée de la visualisation');
         input('mic-height', 1.5);
         assert(Number(el('mic-z').value) === 1500 && /1500 mm/.test(el('mic-height-value').textContent), 'hauteur micro sans effet');
         fieldUnit('mic-z', 'm'); assert(Number(el('mic-z').value) === 1.5, 'unité micro non indépendante');

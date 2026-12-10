@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=split-edge-v1">
+  <link rel="stylesheet" href="css/style.css?v=integrated-placement-v1">
 </head>
 <body>
   <header class="header">
@@ -41,7 +41,7 @@
   <main class="layout">
     <aside class="panel configurator">
       <h2>Scène</h2>
-      <p class="info">Cliquez sur la petite icône d'un sub pour le sélectionner ; le crayon ouvre ses réglages. Double-cliquez dans la vue 3D pour le tourner.</p>
+      <p class="info">Cliquez sur l’icône d’un sub pour le sélectionner ; le crayon ouvre ses réglages. Dans la vue, glissez son corps pour le déplacer et son anneau pour le tourner.</p>
       <div id="error" class="error" role="alert" hidden></div>
       <fieldset class="unit-toggle">
         <legend>Système de mesure</legend>
@@ -134,7 +134,10 @@
         </div>
         <small>Ajoutez et placez les haut-parleurs dans l'éditeur de caisson. Le diamètre nominal sert ici de diamètre de disque ; aucun catalogue fabricant n'est associé.</small>
         <label>Réponse<input id="driver-preset" type="text" value="Base plate (0 dB)" disabled></label>
-        <button type="button" id="edit-response">Éditer la courbe de réponse / importer CSV</button>
+        <div class="response-overview">
+          <button type="button" id="edit-response">Éditer la courbe de réponse / importer CSV</button>
+          <canvas id="response-preview" width="320" height="130" role="img" aria-label="Aperçu de la réponse du sub : base et PEQ actifs, hors gain global"></canvas>
+        </div>
         <small id="response-summary"></small>
         <div class="fields two">
           <label>Fréquence Fc (Hz)<input id="driver-fc" type="number" min="10" max="150" step="1"></label>
@@ -176,22 +179,10 @@
       </div>
       <div class="viewer-stage">
         <div class="viewer-tools">
-          <fieldset class="placement-tools">
-            <legend>Navigation de la vue</legend>
-            <label><input type="radio" name="placement-tool" value="view"> Tourner la vue (Ctrl)</label>
-            <label><input type="radio" name="placement-tool" value="pan"> Panoramique</label>
-          </fieldset>
-          <div class="camera-tools" aria-label="Navigation dans la pièce">
-            <button type="button" class="secondary" id="zoom-in" aria-label="Zoom avant">Zoom +</button>
-            <button type="button" class="secondary" id="zoom-out" aria-label="Zoom arrière">Zoom −</button>
-            <button type="button" class="secondary" id="view-reset">Recentrer</button>
-          </div>
           <div id="sub-placement" class="sub-placement">
-            <fieldset id="sub-movement-tools" class="placement-tools">
-              <legend>Positionnement du sub</legend>
-              <label><input type="radio" name="placement-tool" value="move" checked> Déplacer</label>
-              <label><input type="radio" name="placement-tool" value="raise"> Monter / descendre</label>
-              <label><input type="radio" name="placement-tool" value="rotate"> Tourner le caisson</label>
+            <fieldset id="sub-movement-tools" hidden>
+              <input type="radio" name="placement-tool" value="move" checked>
+              <input type="radio" name="placement-tool" value="raise">
             </fieldset>
             <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
             <input id="sub-height" type="range" min="0" step="0.001" value="0">
@@ -202,9 +193,10 @@
               <small id="array-spacing-help"></small>
             </div>
             <div class="buttons">
-              <button type="button" id="raise-sub" class="secondary">Régler la hauteur à la souris</button>
+              <button type="button" id="raise-sub" class="secondary" aria-pressed="false">Régler la hauteur à la souris</button>
               <button type="button" id="duplicate-sub" class="secondary">Dupliquer le sub</button>
               <button type="button" id="attach-array" class="secondary">Attacher en array</button>
+              <button type="button" id="rotate-array" class="secondary" hidden>Tourner l’array de 90°</button>
               <button type="button" id="detach-array" class="secondary">Détacher ce sub</button>
             </div>
             <small>Hauteur et rotation s'appliquent au sub ou à son array. Les murs et le toit limitent les mouvements.</small>
@@ -212,6 +204,18 @@
         </div>
         <div class="canvas-wrap">
           <canvas id="scene" width="1000" height="700" tabindex="0" aria-label="Vue 3D de la pièce et carte sonore"></canvas>
+          <div class="camera-overlay">
+            <fieldset class="placement-tools">
+              <legend>Navigation de la vue</legend>
+              <label><input type="radio" name="placement-tool" value="view"> Tourner la vue (Ctrl)</label>
+              <label><input type="radio" name="placement-tool" value="pan"> Panoramique</label>
+            </fieldset>
+            <div class="camera-tools" aria-label="Navigation dans la pièce">
+              <button type="button" class="secondary" id="zoom-in" aria-label="Zoom avant">Zoom +</button>
+              <button type="button" class="secondary" id="zoom-out" aria-label="Zoom arrière">Zoom −</button>
+              <button type="button" class="secondary" id="view-reset">Recentrer</button>
+            </div>
+          </div>
           <div class="view-cube" role="group" aria-label="Cube d'orientation : vues rapides">
             <button type="button" id="cube-turn-left" class="cube-arrow secondary" aria-label="Tourner la vue de 45 degrés à gauche">↶</button>
             <div class="cube-space"><div id="cube-faces" class="cube-faces">
@@ -231,19 +235,19 @@
             <button type="button" id="unlock-sub" class="secondary" aria-pressed="true">Déverrouiller / déplaçable</button>
           </div>
         </div>
+        <section id="mic-response" class="mic-response" aria-labelledby="mic-response-title" hidden>
+          <h3 id="mic-response-title">Réponse au microphone · 15–200 Hz</h3>
+          <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
+          <progress id="mic-progress" value="0" max="186" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
+          <p id="mic-status" class="status" role="status" aria-live="polite"></p>
+          <small>Pression omnidirectionnelle au point de la capsule, somme de tous les subs. Référence unique : maximum de cette courbe = 0 dB (pas de SPL absolu). Pas de 1 Hz, sans lissage ; affichage limité à −60 dB. En pièce en L, à contour libre ou à toit incliné, le balayage numérique peut être long ; déplacer le micro ou le désactiver annule la mesure en cours.</small>
+        </section>
       </div>
-      <section id="mic-response" class="mic-response" aria-labelledby="mic-response-title" hidden>
-        <h3 id="mic-response-title">Réponse au microphone · 15–200 Hz</h3>
-        <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
-        <progress id="mic-progress" value="0" max="186" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
-        <p id="mic-status" class="status" role="status" aria-live="polite"></p>
-        <small>Pression omnidirectionnelle au point de la capsule, somme de tous les subs. Référence unique : maximum de cette courbe = 0 dB (pas de SPL absolu). Pas de 1 Hz, sans lissage ; affichage limité à −60 dB. En pièce en L, à contour libre ou à toit incliné, le balayage numérique peut être long ; déplacer le micro ou le désactiver annule la mesure en cours.</small>
-      </section>
       <p id="selection-status" class="status"></p>
       <p class="status" data-room-adjustment role="status" hidden></p>
       <small>Cube en haut à droite : cliquez sur une face pour l'aligner, sur une flèche pour pivoter de 45°, ou sur Perspective pour revenir à la vue oblique.</small>
       <p class="canvas-help">Sub sélectionné et déverrouillé : flèches du clavier pour déplacer de 1 cm (Maj : 10 cm), selon la vue. Face, Gauche, Droite ou outil Monter / descendre : ↑ / ↓ règlent la hauteur. Suppr / Del supprime le sub sélectionné, même le dernier ; cliquer dans le vide désactive ces raccourcis.</p>
-      <p class="canvas-help">Cliquez sur un sub pour le déplacer ; double-cliquez pour tourner par crans de 15°. Cliquez dans le vide pour désélectionner. En mode Déplacer, Maj + glissement monte ou descend le sub ; les flèches du clavier assistent le positionnement. Ctrl + glissement tourne uniquement la vue. Molette : zoom ; bouton central : panoramique.</p>
+      <p class="canvas-help">Sub sélectionné : glissez son corps pour le déplacer ou son anneau pour le tourner par crans de 15°, sans changer de mode. Maj + glissement règle la hauteur. Cliquez dans le vide pour désélectionner. Ctrl + glissement tourne uniquement la vue. Molette : zoom ; bouton central : panoramique.</p>
       <p class="canvas-help">Chaque nouveau sub ou copie part du sol. Déplacer un sub horizontalement remet sa hauteur au sol, sauf s'il est placé sur un autre sub : il se centre alors dessus. Vous pouvez ensuite réajuster sa hauteur. Un array reste solidaire et son élément le plus bas revient au sol. L’espacement automatique aligne les membres selon X, Y ou Z, dans les limites de la pièce.</p>
       <div class="legend"><span>Creux ≤ −30 dB</span><div class="gradient"></div><span>Maximum 0 dB</span></div>
       <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
@@ -353,7 +357,7 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=floor-placement-v1"></script>
+  <script src="js/i18n.js?v=integrated-placement-v1"></script>
   <script src="js/geometry.js"></script>
   <script src="js/room-shapes.js?v=split-edge-v1"></script>
   <script src="js/assemblies.js?v=floor-placement-v1"></script>
@@ -362,7 +366,7 @@
   <script src="js/acoustics.js?v=frequency-200-v1"></script>
   <script src="js/editors.js?v=split-edge-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=floor-placement-v1"></script>
+  <script src="js/app.js?v=integrated-placement-v1"></script>
   <script src="js/mouse.js"></script>
   <script src="js/ambient.js"></script>
 </body>

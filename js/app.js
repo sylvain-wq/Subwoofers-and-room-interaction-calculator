@@ -201,9 +201,11 @@
     $('room-shape').value = state.room.shape; $('room-roof').value = state.room.roof;
     updateShapeControls();
     const response = box ? box.driver.response : null;
-    $('driver-preset').value = !box ? '' : !response || response.mode === 'sealed' ? 'Caisson clos (Fc / Qtc)' : response.mode === 'flat' ? 'Base plate (0 dB)' : 'Courbe personnalisée';
+    const customized = response && (response.mode === 'curve' || response.filters.length > 0);
+    $('driver-preset').value = !box ? '' : customized ? 'Courbe personnalisée' : !response || response.mode === 'sealed' ? 'Caisson clos (Fc / Qtc)' : 'Base plate (0 dB)';
     $('response-summary').textContent = !box ? '' : response ? response.points.length + ' point(s) · ' + response.filters.length + ' filtre(s) PEQ' + (response.eqEnabled ? '' : ' (désactivés)') : 'Ancien projet : réponse scellée conservée.';
     for (const id of ['remove', 'draw-box', 'edit-response']) $(id).disabled = !box;
+    drawResponsePreview();
     $('add').disabled = state.boxes.length === 8;
     fillSceneList();
     updatePlacement();
@@ -229,6 +231,7 @@
     $('lock-sub').setAttribute('aria-pressed', String(locked));
     $('unlock-sub').setAttribute('aria-pressed', String(!locked));
     $('raise-sub').disabled = locked;
+    $('raise-sub').setAttribute('aria-pressed', String(document.querySelector('input[name="placement-tool"][value="raise"]').checked));
     $('sub-height').disabled = locked;
     $('sub-height').min = heights ? heights.min : 0; $('sub-height').max = heights ? heights.max : 0;
     $('sub-height').value = b ? b.z : 0;
@@ -237,6 +240,7 @@
     $('duplicate-sub').disabled = state.boxes.length >= 8;
     $('detach-array').disabled = Assemblies.members(state.boxes, selected).length < 2;
     const grouped = b && Assemblies.members(state.boxes, selected).length > 1;
+    $('rotate-array').hidden = !grouped; $('rotate-array').disabled = locked || !grouped;
     $('array-spacing-controls').hidden = !grouped;
     if (grouped) {
       if (spacingArray !== b.arrayId) {
@@ -310,6 +314,7 @@
       ['x', 'y', 'z'].forEach((key, i) => { if (state.microphone[key] !== microphoneValues[i]) writeLength('mic-' + key, state.microphone[key]); });
       lengthIds.forEach(id => { displayed[id] = $(id).value; });
       $('frequency-value').textContent = state.frequency + ' Hz';
+      drawResponsePreview();
       $('slice').max = displayLength(state.room.z, 'slice');
       showError('');
       fillSceneList();
@@ -363,6 +368,29 @@
       },
       depth(x, y, z = 0) { return Math.cos(elevation) * (s * (x - r.x / 2) + c * (y - r.y / 2)) + Math.sin(elevation) * z; }
     };
+  }
+  function drawResponsePreview() {
+    const plot = $('response-preview'), g = plot.getContext('2d'), b = state.boxes[selected];
+    g.clearRect(0, 0, plot.width, plot.height); plot.hidden = !b;
+    if (!b) return;
+    const samples = Array.from({ length: 129 }, (_, i) => {
+      const f = band.min * Math.pow(band.max / band.min, i / 128);
+      return 20 * Math.log10(Math.max(1e-12, Math.hypot(...SubResponse.evaluate(b.driver, f))));
+    });
+    const limit = Math.max(12, Math.ceil(Math.max(...samples.map(Math.abs)) / 6) * 6);
+    const x = fraction => 38 + fraction * 270, y = db => 12 + (limit - db) / (2 * limit) * 94;
+    g.font = '11px Arial'; g.lineWidth = 1; g.textAlign = 'left';
+    for (const db of [-limit, 0, limit]) {
+      g.strokeStyle = db === 0 ? '#75806e' : '#303630'; g.beginPath(); g.moveTo(x(0), y(db)); g.lineTo(x(1), y(db)); g.stroke();
+      g.fillStyle = '#b7c0b5'; g.fillText(String(db), 2, y(db) + 4);
+    }
+    for (const f of [band.min, 50, band.max]) {
+      const fraction = Math.log(f / band.min) / Math.log(band.max / band.min);
+      g.textAlign = f === band.min ? 'left' : f === band.max ? 'right' : 'center';
+      g.fillText(f + ' Hz', x(fraction), 124);
+    }
+    g.strokeStyle = '#a5cf2d'; g.lineWidth = 2; g.beginPath();
+    samples.forEach((db, i) => i ? g.lineTo(x(i / 128), y(db)) : g.moveTo(x(0), y(db))); g.stroke();
   }
   function drawMicrophoneCurve() {
     const plot = $('mic-plot'), g = plot.getContext('2d'), x = f => 65 + Math.log(f / band.min) / Math.log(band.max / band.min) * 905;
@@ -454,7 +482,7 @@
   const wrapAngle = angle => ((angle + 180) % 360 + 360) % 360 - 180;
   function drawRotationGuide(p) {
     rotationGuide = null;
-    if (!sceneSelected || Assemblies.locked(state.boxes, selected) || !document.querySelector('input[name="placement-tool"][value="rotate"]').checked) return;
+    if (!sceneSelected || Assemblies.locked(state.boxes, selected)) return;
     const b = state.boxes[selected], center = p.point(b.x + b.w / 2, b.y + b.d / 2, b.z + b.h);
     const scale = p.scale;
     const radius = Math.max(Math.hypot(b.w, b.d) / 2 + .15, 75 / scale);
@@ -612,7 +640,7 @@
     const hit = hitBox(pointer(event));
     if (!hit) return;
     selected = hit.i; sceneSelected = true; emitterSelected = 0; drag = null; lockChoices = false; pendingSubClick = null;
-    if (!Assemblies.locked(state.boxes, selected)) document.querySelector('input[name="placement-tool"][value="rotate"]').checked = true;
+    if (!Assemblies.locked(state.boxes, selected)) document.querySelector('input[name="placement-tool"][value="move"]').checked = true;
     fill(); draw();
     event.preventDefault();
   });
@@ -624,27 +652,28 @@
     updatePlacement();
     pendingSubClick = event.button === 0 && !event.ctrlKey && hit ? { start: pos, index: hit.i } : null;
     let tool = event.button === 1 ? 'pan' : event.ctrlKey ? 'view' : document.querySelector('input[name="placement-tool"]:checked').value;
+    const rotating = event.button === 0 && !event.ctrlKey && hitsRotationGuide(pos);
     if (event.button === 0 && !event.ctrlKey && tool !== 'pan' && micHit && Math.hypot(pos[0] - micHit[0], pos[1] - micHit[1]) <= 15) {
       if (tool === 'raise' && Math.abs(projection().height) < .05) { showError('Microphone : passez en vue Face, Gauche, Droite ou Perspective pour régler la hauteur à la souris.'); return; }
       sceneSelected = false; pendingSubClick = null;
       drag = { start: pos, tool: 'microphone', microphone: clone(state.microphone), vertical: tool === 'raise' || Math.abs(Math.sin(elevation)) < .02, heightOnly: tool === 'raise' };
       fillSceneList(); draw(); canvas.setPointerCapture(event.pointerId); return;
     }
-    if (hit && event.button === 0 && !event.ctrlKey && !(tool === 'rotate' && hitsRotationGuide(pos))
+    if (hit && event.button === 0 && !event.ctrlKey && !rotating
       && (!sceneSelected || selected !== hit.i || tool === 'view' || tool === 'pan')) {
       tool = 'move'; document.querySelector('input[name="placement-tool"][value="move"]').checked = true;
+    }
+    if (rotating) {
+      pendingSubClick = null;
+      drag = { start: pos, yaw, tool: 'rotate', boxes: clone(state.boxes), box: clone(state.boxes[selected]), center: rotationGuide.center,
+        bearing: rotationBearing(pos, rotationGuide.center), accumulated: 0 };
+      canvas.setPointerCapture(event.pointerId); event.preventDefault(); return;
     }
     if (tool === 'pan') {
       if (!hit && event.button === 0) { sceneSelected = false; fillSceneList(); draw(); }
       event.preventDefault();
       drag = { start: pos, yaw, elevation, pan: [...pan], tool, box: null, button: event.button };
       canvas.setPointerCapture(event.pointerId); return;
-    }
-    if (tool === 'rotate' && hitsRotationGuide(pos)) {
-      drag = { start: pos, yaw, tool, boxes: clone(state.boxes), box: clone(state.boxes[selected]), center: rotationGuide.center,
-        bearing: rotationBearing(pos, rotationGuide.center), accumulated: 0 };
-      canvas.setPointerCapture(event.pointerId);
-      return;
     }
     if (hit) {
       selected = hit.i; sceneSelected = true; emitterSelected = 0;
@@ -697,13 +726,9 @@
     }
     const delta = projection().delta(dx, dy), b = clone(drag.box), r = state.room;
     if (drag.tool === 'rotate') {
-      let change = dx / 3;
-      if (drag.center) {
-        const bearing = rotationBearing(pos, drag.center);
-        drag.accumulated += wrapAngle(bearing - drag.bearing); drag.bearing = bearing;
-        change = drag.accumulated;
-      }
-      b.angle = wrapAngle(Math.round((drag.box.angle + change) / 15) * 15);
+      const bearing = rotationBearing(pos, drag.center);
+      drag.accumulated += wrapAngle(bearing - drag.bearing); drag.bearing = bearing;
+      b.angle = wrapAngle(Math.round((drag.box.angle + drag.accumulated) / 15) * 15);
     }
     else if (drag.tool === 'raise' || drag.heightModifier) {
       const p = projection();
@@ -780,9 +805,19 @@
   $('unlock-sub').addEventListener('click', () => setLocked(false));
   $('raise-sub').addEventListener('click', () => {
     if (!sceneSelected || Assemblies.locked(state.boxes, selected)) return;
-    if (Math.abs(projection().height) < .05) $('view-front').click();
-    document.querySelector('input[name="placement-tool"][value="raise"]').checked = true;
+    const active = !document.querySelector('input[name="placement-tool"][value="raise"]').checked;
+    if (active && Math.abs(projection().height) < .05) $('view-front').click();
+    document.querySelector('input[name="placement-tool"][value="' + (active ? 'raise' : 'move') + '"]').checked = true;
     drag = null; draw();
+  });
+  $('rotate-array').addEventListener('click', () => {
+    if (!sceneSelected || Assemblies.members(state.boxes, selected).length < 2 || !commit()) return;
+    try {
+      const placed = rotateTo(wrapAngle(RoomGeometry.angle(state.boxes[selected]) + 90));
+      Acoustics.validate({ ...state, boxes: placed }, formatLength);
+      state.boxes = placed; drag = null; pendingSubClick = null; spacingArray = null;
+      showError(''); fill(); schedule();
+    } catch (error) { showError(error.message); }
   });
   $('sub-height').addEventListener('input', () => {
     if (!sceneSelected || Assemblies.locked(state.boxes, selected)) return;
