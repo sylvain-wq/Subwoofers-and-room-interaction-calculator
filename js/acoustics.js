@@ -1,6 +1,8 @@
 (function (root) {
   'use strict';
   const frequencyRange = Object.freeze({ min: 15, max: 200, step: 1 });
+  const previewFrequencies = Object.freeze([15, 20, 25, 31, 40, 50, 63, 80, 100, 125, 160, 200]);
+  let measurementCache;
 
   function validate(s, formatLength) {
     function number(value, min, max, name) {
@@ -96,21 +98,36 @@
     validateMeasurement(s, point, cancelled);
     return NumericalAcoustics.calculate(s, false, cancelled, point);
   }
-  async function measureResponse(s, point, cancelled = () => false, progress = () => {}) {
+  async function measureResponse(s, point, cancelled = () => false, progress = () => {}, preview) {
     validateMeasurement(s, point, cancelled);
-    const numerical = NumericalAcoustics.prepare(s);
+    const key = JSON.stringify([s.room, s.boxes]);
+    if (!measurementCache || measurementCache.key !== key)
+      measurementCache = { key, numerical: NumericalAcoustics.prepare(JSON.parse(JSON.stringify(s)), { cacheFrequencies: true }) };
+    const numerical = measurementCache.numerical;
+    if (preview) {
+      const coarse = [];
+      for (const frequency of previewFrequencies) {
+        if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+        const p = await numerical(frequency, point, cancelled);
+        coarse.push({ frequency, power: p.re * p.re + p.im * p.im });
+        const peak = Math.max(...coarse.map(p => p.power));
+        preview(peak >= 1e-30 ? coarse.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / peak, 1e-12)) })) : [], coarse.length, previewFrequencies.length);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
     const samples = [], total = (frequencyRange.max - frequencyRange.min) / frequencyRange.step + 1;
+    let lastYield = performance.now();
     for (let frequency = frequencyRange.min; frequency <= frequencyRange.max; frequency += frequencyRange.step) {
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
       const p = await numerical(frequency, point, cancelled);
       samples.push({ frequency, power: p.re * p.re + p.im * p.im });
       progress(samples.length, total);
-      await new Promise(resolve => setTimeout(resolve, 0));
+      if (performance.now() - lastYield >= 12) { await new Promise(resolve => setTimeout(resolve, 0)); lastYield = performance.now(); }
     }
     if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
     const maximum = Math.max(...samples.map(p => p.power));
     if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul au microphone : vérifiez les niveaux et les polarités des subs.');
     return samples.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / maximum, 1e-12)) }));
   }
-  root.Acoustics = { frequencyRange, validate, response, calculate, calculateVolume, pressure, measureResponse };
+  root.Acoustics = { frequencyRange, previewFrequencies, validate, response, calculate, calculateVolume, pressure, measureResponse };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

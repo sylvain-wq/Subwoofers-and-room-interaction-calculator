@@ -245,6 +245,7 @@
           <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
           <progress id="mic-progress" value="0" max="186" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
           <p id="mic-status" class="status" role="status" aria-live="polite"></p>
+          <small>Jaune en pointillés : aperçu provisoire sur 12 fréquences ; bleu continu : résultat final à 1 Hz. L’aperçu peut manquer des pics étroits et son maximum peut changer.</small>
           <small>Pression omnidirectionnelle à la capsule, somme de tous les subs, de 15 à 200 Hz par pas de 1 Hz. Maximum de la courbe = 0 dB, sans SPL absolu ni lissage ; affichage limité à −60 dB. Le balayage numérique inclut toujours les coffrets et peut être long. Déplacer ou désactiver le micro annule la mesure en cours.</small>
         </section>
       </div>
@@ -365,16 +366,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=driver-sd-v1"></script>
+  <script src="js/i18n.js?v=microphone-preview-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=split-edge-v1"></script>
   <script src="js/assemblies.js?v=floor-placement-v1"></script>
   <script src="js/response.js"></script>
-  <script src="js/numerical-acoustics.js?v=driver-sd-v1"></script>
-  <script src="js/acoustics.js?v=driver-sd-v1"></script>
+  <script src="js/numerical-acoustics.js?v=microphone-preview-v1"></script>
+  <script src="js/acoustics.js?v=microphone-preview-v1"></script>
   <script src="js/editors.js?v=driver-sd-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=driver-sd-v1"></script>
+  <script src="js/app.js?v=microphone-preview-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

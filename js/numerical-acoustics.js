@@ -180,10 +180,11 @@
       return out;
     };
   }
-  function prepare(state) {
+  function prepare(state, { cacheFrequencies = false } = {}) {
     const r = state.room, boxes = state.boxes;
     const mesh = grid(r, boxes), { nx, ny, nz, dx, dy, dz, edges, centers, indices, cells, positions, volumes, neighbors, weights, stiffness } = mesh;
     let previous;
+    const solutions = new Map();
     function interpolation(x, y, z, normal) {
       const point = [x, y, z];
       const base = centers.map((a, axis) => {
@@ -219,10 +220,7 @@
       }
       return { weight: sample.weight, entries: interpolation(...sample.point, boxes.length ? sample.normal : undefined) };
     }) }));
-    return async function (frequency, point, cancelled = () => false, volume = false) {
-      if (cancelled()) throw new DOMException('Calcul remplacé par une nouvelle configuration.', 'AbortError');
-      if (point && boxes.some(box => RoomGeometry.containsPoint(box, [point.x, point.y, point.z], 1e-9)))
-        throw new Error('Microphone : la capsule est à l’intérieur d’un coffret. Déplacez le microphone.');
+    async function solveFrequency(frequency, cancelled) {
       const wave = (2 * Math.PI * frequency / 343) ** 2, damping = wave / r.q;
       const multiply = input => {
         const output = new Float64Array(input.length);
@@ -249,14 +247,24 @@
         });
       });
       if (norm(source) <= sourceScale * 1e-12) throw new Error('Champ nul : les sources se compensent sur la grille. Vérifiez positions et polarités.');
-      const solution = await solve(multiply, source, cancelled, previous, preconditioner(mesh, wave, damping));
+      return solve(multiply, source, cancelled, previous, preconditioner(mesh, wave, damping));
+    }
+    return async function (frequency, point, cancelled = () => false, volume = false) {
+      if (cancelled()) throw new DOMException('Calcul remplacé par une nouvelle configuration.', 'AbortError');
+      if (point && boxes.some(box => RoomGeometry.containsPoint(box, [point.x, point.y, point.z], 1e-9)))
+        throw new Error('Microphone : la capsule est à l’intérieur d’un coffret. Déplacez le microphone.');
+      const cached = solutions.get(frequency), solution = cached || await solveFrequency(frequency, cancelled);
+      if (cancelled()) throw new DOMException('Calcul remplacé par une nouvelle configuration.', 'AbortError');
+      // Only the 186 supported sweep frequencies are retained (at most ~26 MiB).
+      if (cacheFrequencies && Number.isInteger(frequency) && frequency >= Acoustics.frequencyRange.min && frequency <= Acoustics.frequencyRange.max)
+        solutions.set(frequency, solution);
       previous = solution.x;
       if (point) {
         let re = 0, im = 0;
         for (const [index, w] of interpolation(point.x, point.y, point.z)) {
           re += solution.x[2 * index] * w / Math.sqrt(volumes[index]); im += solution.x[2 * index + 1] * w / Math.sqrt(volumes[index]);
         }
-        return { re, im, residual: solution.residual, iterations: solution.iterations };
+        return { re, im, residual: solution.residual, iterations: cached ? 0 : solution.iterations, cached: Boolean(cached) };
       }
       const heights = volume ? centers[2] : [state.slice];
       const values = [];

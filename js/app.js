@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
-  const band = Acoustics.frequencyRange, measurementCount = (band.max - band.min) / band.step + 1;
+  const band = Acoustics.frequencyRange;
   const canvas = $('scene'), ctx = canvas.getContext('2d');
   const defaultBox = () => ({ w: .5, d: .5, h: .5, x: .3, y: .2, z: 0, angle: 0,
     emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }],
@@ -12,7 +12,7 @@
     return { enabled: false, x, y, z: Math.min(1.2, RoomShape.ceiling(room, x)) };
   }
   state.microphone = defaultMicrophone(state.room);
-  let micHit = null, measuredCurve = null, measurementKey = '', measurementRequest = 0, measurementTimer = null;
+  let micHit = null, measuredCurve = null, measurementPreview = false, measurementKey = '', measurementRequest = 0, measurementTimer = null;
   let selected = 0, emitterSelected = 0, yaw = -.55, map = null, timer = null, drag = null, hitFaces = [], system = 'metric';
   const defaultElevation = Math.atan2(.42, .86), projectionLength = Math.hypot(.42, .86);
   let elevation = defaultElevation, zoom = 1, pan = [0, 0], sceneSelected = true, calculation = 0;
@@ -466,9 +466,14 @@
       g.fillStyle = '#a7ada5'; g.fillText(f + ' Hz', x(f) - 16, 260);
     }
     if (measuredCurve) {
-      g.strokeStyle = '#63d7f0'; g.lineWidth = 2; g.beginPath();
+      g.strokeStyle = measurementPreview ? '#eac65c' : '#63d7f0'; g.lineWidth = 2;
+      g.setLineDash(measurementPreview ? [7, 5] : []); g.beginPath();
       measuredCurve.forEach((p, i) => i ? g.lineTo(x(p.frequency), y(p.db)) : g.moveTo(x(p.frequency), y(p.db)));
-      g.stroke();
+      g.stroke(); g.setLineDash([]);
+      if (measurementPreview) {
+        g.fillStyle = '#eac65c';
+        measuredCurve.forEach(p => { g.beginPath(); g.arc(x(p.frequency), y(p.db), 3, 0, 2 * Math.PI); g.fill(); });
+      }
     }
     g.strokeStyle = '#a5cf2d'; g.lineWidth = 1; g.setLineDash([5, 5]);
     g.beginPath(); g.moveTo(x(state.frequency), 25); g.lineTo(x(state.frequency), 235); g.stroke(); g.setLineDash([]);
@@ -479,28 +484,38 @@
     measurementKey = key; clearTimeout(measurementTimer);
     $('mic-progress').hidden = true; $('mic-progress').value = 0;
     const request = ++measurementRequest;
-    measuredCurve = null; $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
+    measuredCurve = null; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
+    $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
     if (!state.microphone.enabled) { $('mic-status').textContent = 'Microphone désactivé.'; return; }
     if (!state.boxes.length) { $('mic-status').textContent = 'Ajoutez un subwoofer pour mesurer une réponse.'; return; }
-    $('mic-status').textContent = 'Mesure en cours : 0 / ' + measurementCount + ' fréquences…';
-    $('mic-progress').max = measurementCount;
+    $('mic-status').textContent = 'Aperçu provisoire en cours : 0 / ' + Acoustics.previewFrequencies.length + ' fréquences…';
+    $('mic-progress').max = Acoustics.previewFrequencies.length;
     $('mic-progress').hidden = false;
     const snapshot = clone(state), cancelled = () => request !== measurementRequest;
     measurementTimer = setTimeout(async () => {
       try {
         const curve = await Acoustics.measureResponse(snapshot, snapshot.microphone, cancelled, (done, total) => {
           if (!cancelled()) {
-            $('mic-status').textContent = 'Mesure en cours : ' + done + ' / ' + total + ' fréquences…';
+            $('mic-status').textContent = 'Calcul final en cours : ' + done + ' / ' + total + ' fréquences…';
             $('mic-progress').max = total; $('mic-progress').value = done;
+          }
+        }, (curve, done, total) => {
+          if (!cancelled()) {
+            measuredCurve = curve; measurementPreview = true; $('mic-plot').dataset.preview = 'true';
+            $('mic-status').textContent = curve.length
+              ? 'Aperçu provisoire : ' + done + ' / ' + total + ' fréquences · pics étroits non résolus ; calcul final à suivre.'
+              : 'Aperçu : niveau nul aux fréquences déjà calculées, poursuite du calcul…';
+            $('mic-progress').max = total; $('mic-progress').value = done; drawMicrophoneCurve();
           }
         });
         if (cancelled()) return;
-        measuredCurve = curve;
+        measuredCurve = curve; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
         $('mic-status').textContent = curve.length + ' points · pas 1 Hz · maximum de la courbe = 0 dB · volumes finis 3D · coffrets rigides';
       } catch (error) {
         if (cancelled()) return;
         $('mic-progress').hidden = true; $('mic-progress').value = 0;
-        measuredCurve = null; $('mic-status').textContent = 'Mesure impossible : ' + error.message;
+        measuredCurve = null; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
+        $('mic-status').textContent = 'Mesure impossible : ' + error.message;
       }
       drawMicrophoneCurve();
     }, 200);

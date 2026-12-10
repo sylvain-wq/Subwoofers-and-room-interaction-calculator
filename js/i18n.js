@@ -2,6 +2,13 @@
   'use strict';
   let language = 'fr';
   const english = {
+    "Aperçu provisoire en cours": "Preparing provisional preview",
+    "Aperçu provisoire": "Provisional preview",
+    "pics étroits non résolus ; calcul final à suivre.": "narrow peaks unresolved; final calculation follows.",
+    "Calcul final en cours": "Final calculation in progress",
+    "fréquences": "frequencies",
+    "Aperçu : niveau nul aux fréquences déjà calculées, poursuite du calcul…": "Preview: zero level at the frequencies calculated so far; continuing…",
+    "Jaune en pointillés : aperçu provisoire sur 12 fréquences ; bleu continu : résultat final à 1 Hz. L’aperçu peut manquer des pics étroits et son maximum peut changer.": "Dashed yellow: provisional preview at 12 frequencies; solid blue: final result at 1 Hz. The preview may miss narrow peaks and its peak reference can change.",
     "Surface émissive Sd (cm², facultatif)": "Radiating area Sd (cm², optional)",
     "Automatique": "Automatic",
     "Sd vide : surface calculée avec le diamètre nominal. Sd renseigné : surface acoustique réelle et diamètre émissif équivalent. L’encombrement et le dessin utilisent toujours le diamètre nominal.": "Blank Sd: area calculated from nominal diameter. Entered Sd: actual radiating area and equivalent radiating diameter. Physical fit and drawing still use nominal diameter.",

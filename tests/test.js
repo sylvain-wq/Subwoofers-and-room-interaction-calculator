@@ -1948,6 +1948,43 @@
         catch (error) { aborted = error.name === 'AbortError'; }
         assert(aborted && count === 2, 'balayage obsolète non annulé');
       });
+      await testAsync('micro : aperçu, réutilisation des champs et invalidation sans perte de précision', async () => {
+        const s = rigidScene(), point = { x: .6, y: .8, z: .7 };
+        s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
+        s.boxes[0].x = .2; s.boxes[0].y = .2; s.boxes[0].emitters[0].sd = 531;
+        const original = NumericalAcoustics.prepare;
+        let preparations = 0, solves = 0, hits = 0;
+        NumericalAcoustics.prepare = (...args) => {
+          preparations++; const prepared = original(...args);
+          return async (...values) => { const p = await prepared(...values); if (p.cached) hits++; else solves++; return p; };
+        };
+        try {
+          const previews = []; let preciseStarted = false;
+          const result = await Acoustics.measureResponse(s, point, () => false, () => { preciseStarted = true; }, (curve, done, total) => {
+            assert(!preciseStarted && total === 12 && curve.length === done, 'phases mélangées ou aperçu incomplet');
+            assert(curve.every((p, i) => p.frequency === Acoustics.previewFrequencies[i] && Number.isFinite(p.db)) && Math.max(...curve.map(p => p.db)) === 0, 'aperçu invalide');
+            previews.push(done);
+          });
+          assert(result.length === 186 && previews.length === 12 && preparations === 1 && solves === 186 && hits === 12, 'fréquences de l’aperçu recalculées inutilement');
+          const moved = { ...point, x: 1.5, z: 1.5 }, curve = await Acoustics.measureResponse(s, moved);
+          assert(preparations === 1 && solves === 186 && hits === 198, 'déplacement du micro relançant la résolution du champ');
+          const cold = original(s), a = await cold(30, moved), b = await cold(200, moved);
+          assert(near(curve[15].db - curve[185].db, 20 * Math.log10(Math.hypot(a.re, a.im) / Math.hypot(b.re, b.im)), .002), 'champ réutilisé à une mauvaise position ou précision');
+          let count = 0, final = 0, aborted = false;
+          try { await Acoustics.measureResponse(s, point, () => count >= 2, () => { final++; }, (_, done) => { count = done; }); }
+          catch (error) { aborted = error.name === 'AbortError'; }
+          assert(aborted && count === 2 && final === 0, 'annulation de l’aperçu sans effet');
+          const stop = async () => {
+            let done = 0;
+            try { await Acoustics.measureResponse(s, point, () => done >= 1, n => { done = n; }); }
+            catch (error) { if (error.name !== 'AbortError') throw error; }
+          };
+          s.room.q = 25; await stop();
+          assert(preparations === 2 && solves === 187, 'Q modifié sans invalidation du champ');
+          s.boxes[0].emitters[0].sd = 532; await stop();
+          assert(preparations === 3 && solves === 188, 'Sd modifié sans invalidation du champ');
+        } finally { NumericalAcoustics.prepare = original; }
+      });
       await testAsync('micro interface : on/off, hauteur, déplacement sans déplacer le sub et JSON', async () => {
         changeUnit('mm');
         assert(!el('mic-enabled').checked && el('mic-response').hidden && el('mic-controls').hidden && el('mic-power-state').textContent === 'Off', 'ancien projet activant le micro ou affichant ses réglages');
@@ -2086,6 +2123,7 @@
       });
       await testAsync('interface réelle : Sd par haut-parleur, persistance et ancien choix de modèle ignoré', async () => {
         const target = document.createElement('iframe'), storage = memoryStorage(), project = rigidScene(), key = 'subwoofer-room.project.v2';
+        project.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
         project.cabinetObstacles = false;
         project.boxes[0].emitters.push({ face: 'back', diameter: 6, x: .25, z: .25, sd: 100 });
         storage.setItem(key, JSON.stringify(project)); document.body.appendChild(target);
@@ -2119,6 +2157,23 @@
           assert(childDoc.getElementById('emitter-sd').value === '100', 'Sd non indépendant par haut-parleur');
           set('emitter-sd', ''); childDoc.getElementById('sub-apply').click();
           assert(!('sd' in saved().boxes[0].emitters[1]), 'effacer Sd ne restaurant pas le diamètre nominal');
+          child.I18n.setLanguage('fr');
+          const waitFor = condition => new Promise((resolve, reject) => {
+            const start = performance.now(), check = () => {
+              if (condition()) resolve();
+              else if (performance.now() - start > 30000) reject(new Error(childDoc.getElementById('mic-status').textContent));
+              else setTimeout(check, 10);
+            }; check();
+          });
+          const mic = childDoc.getElementById('mic-enabled'), plot = childDoc.getElementById('mic-plot');
+          mic.checked = true; mic.dispatchEvent(new child.Event('change', { bubbles: true }));
+          await waitFor(() => plot.dataset.preview === 'true');
+          assert(!childDoc.getElementById('mic-response').hidden, 'aperçu non affiché');
+          mic.checked = false; mic.dispatchEvent(new child.Event('change', { bubbles: true }));
+          assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-response').hidden, 'aperçu obsolète conservé après désactivation');
+          mic.checked = true; mic.dispatchEvent(new child.Event('change', { bubbles: true }));
+          await waitFor(() => /^186 points/.test(childDoc.getElementById('mic-status').textContent));
+          assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-progress').max === 186, 'résultat final encore marqué provisoire');
         } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
       });
       await testAsync('polygone : solveur, masque extérieur et réutilisation précise entre fréquences', async () => {
