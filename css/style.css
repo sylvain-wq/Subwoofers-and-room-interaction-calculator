@@ -129,6 +129,9 @@ small { display: block; font-size: .78rem; }
 #raise-sub[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 700px) { .response-overview { grid-template-columns: 1fr; } }
 .mic-response { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+.mic-measure-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; margin: 8px 0; }
+.mic-measure-controls label { margin: 0; }
+.mic-measure-controls select { min-width: 90px; }
 #mic-plot { background: #0b0e0d; border: 1px solid var(--border); border-radius: 6px; cursor: default; }
 .response-table-wrap { overflow-x: auto; margin: 12px 0; }
 .response-table { width: 100%; border-collapse: collapse; min-width: 500px; }

@@ -12,7 +12,7 @@
     return { enabled: false, x, y, z: Math.min(1.2, RoomShape.ceiling(room, x)) };
   }
   state.microphone = defaultMicrophone(state.room);
-  let micHit = null, measuredCurve = null, measurementPreview = false, measurementKey = '', measurementRequest = 0, measurementTimer = null;
+  let micHit = null, measuredCurve = null, previewCurve = null, measurementPreview = false, measurementKey = '', measurementRequest = 0, measurementTimer = null, measurementPhase = 'idle';
   let selected = 0, emitterSelected = 0, yaw = -.55, map = null, timer = null, drag = null, hitFaces = [], system = 'metric';
   const defaultElevation = Math.atan2(.42, .86), projectionLength = Math.hypot(.42, .86);
   let elevation = defaultElevation, zoom = 1, pan = [0, 0], sceneSelected = true, calculation = 0;
@@ -238,6 +238,7 @@
     }
     $('frequency').value = state.frequency; $('frequency-value').textContent = state.frequency + ' Hz';
     $('mic-enabled').checked = state.microphone.enabled;
+    $('mic-step').value = state.microphone.step === undefined ? 1 : state.microphone.step;
     writeLength('slice', state.slice); $('slice').max = displayLength(state.room.z, 'slice');
     const select = $('box-select');
     select.replaceChildren();
@@ -484,8 +485,9 @@
     if (!moving && key === measurementKey) { drawMicrophoneCurve(); return; }
     measurementKey = moving ? '' : key; clearTimeout(measurementTimer);
     $('mic-progress').hidden = true; $('mic-progress').value = 0;
+    $('mic-calculate').disabled = true; $('mic-step').disabled = false; measurementPhase = 'idle';
     const request = ++measurementRequest;
-    measuredCurve = null; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
+    measuredCurve = null; previewCurve = null; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
     $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
     if (!state.microphone.enabled) { $('mic-status').textContent = 'Microphone désactivé.'; return; }
     if (!state.boxes.length) { $('mic-status').textContent = 'Ajoutez un subwoofer pour mesurer une réponse.'; return; }
@@ -493,38 +495,77 @@
       $('mic-status').textContent = 'Déplacez le microphone, puis relâchez pour recalculer la réponse.';
       return;
     }
+    measurementPhase = 'preview';
     $('mic-status').textContent = 'Aperçu provisoire en cours : 0 / ' + Acoustics.previewFrequencies.length + ' fréquences…';
-    $('mic-progress').max = Acoustics.previewFrequencies.length;
-    $('mic-progress').hidden = false;
     const snapshot = clone(state), cancelled = () => request !== measurementRequest;
     measurementTimer = setTimeout(async () => {
       try {
-        const curve = await Acoustics.measureResponse(snapshot, snapshot.microphone, cancelled, (done, total) => {
+        await Acoustics.measureResponse(snapshot, snapshot.microphone, cancelled, () => {}, (curve, done, total) => {
           if (!cancelled()) {
-            $('mic-status').textContent = 'Calcul final en cours : ' + done + ' / ' + total + ' fréquences…';
-            $('mic-progress').max = total; $('mic-progress').value = done;
-          }
-        }, (curve, done, total) => {
-          if (!cancelled()) {
-            measuredCurve = curve; measurementPreview = true; $('mic-plot').dataset.preview = 'true';
+            previewCurve = curve; measuredCurve = curve; measurementPreview = true; $('mic-plot').dataset.preview = 'true';
             $('mic-status').textContent = curve.length
-              ? 'Aperçu provisoire : ' + done + ' / ' + total + ' fréquences · pics étroits non résolus ; calcul final à suivre.'
+              ? 'Aperçu provisoire : ' + done + ' / ' + total + ' fréquences · pics étroits non résolus.'
               : 'Aperçu : niveau nul aux fréquences déjà calculées, poursuite du calcul…';
-            $('mic-progress').max = total; $('mic-progress').value = done; drawMicrophoneCurve();
+            drawMicrophoneCurve();
           }
-        });
+        }, { previewOnly: true });
         if (cancelled()) return;
-        measuredCurve = curve; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
-        $('mic-status').textContent = curve.length + ' points · pas 1 Hz · maximum de la courbe = 0 dB · volumes finis 3D · coffrets rigides';
+        measurementPhase = 'ready'; $('mic-calculate').disabled = false;
+        $('mic-status').textContent = previewCurve && previewCurve.length
+          ? 'Aperçu prêt. Choisissez le pas et lancez le calcul de la réponse.'
+          : 'Aperçu : niveau nul aux fréquences échantillonnées. Lancez le calcul pour vérifier la réponse.';
       } catch (error) {
         if (cancelled()) return;
-        $('mic-progress').hidden = true; $('mic-progress').value = 0;
-        measuredCurve = null; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
+        measurementPhase = 'idle'; measuredCurve = null; previewCurve = null;
+        measurementPreview = false; $('mic-plot').dataset.preview = 'false';
         $('mic-status').textContent = 'Mesure impossible : ' + error.message;
       }
       drawMicrophoneCurve();
     }, 200);
   }
+  $('mic-step').addEventListener('change', () => {
+    const step = Number($('mic-step').value);
+    if (!Number.isInteger(step) || step < 1 || step > 5) {
+      $('mic-step').value = state.microphone.step === undefined ? 1 : state.microphone.step;
+      showError('Microphone : le pas doit être un entier de 1 à 5 Hz.'); return;
+    }
+    state.microphone.step = step;
+    if (measurementKey) measurementKey = JSON.stringify([state.room, state.boxes, state.microphone]);
+    queuePersistence(); showError('');
+    if (measurementPhase === 'done') {
+      measuredCurve = previewCurve; measurementPreview = true; $('mic-plot').dataset.preview = 'true';
+      measurementPhase = 'ready'; $('mic-progress').hidden = true; $('mic-progress').value = 0;
+      $('mic-status').textContent = 'Aperçu prêt. Choisissez le pas et lancez le calcul de la réponse.';
+      drawMicrophoneCurve();
+    }
+  });
+  $('mic-calculate').addEventListener('click', async () => {
+    if (measurementPhase !== 'ready' && measurementPhase !== 'done') return;
+    const snapshot = clone(state), step = snapshot.microphone.step === undefined ? 1 : snapshot.microphone.step;
+    const request = ++measurementRequest, cancelled = () => request !== measurementRequest;
+    measurementPhase = 'final'; $('mic-calculate').disabled = true; $('mic-step').disabled = true;
+    $('mic-progress').max = Math.ceil((band.max - band.min) / step) + 1;
+    $('mic-progress').value = 0; $('mic-progress').hidden = false;
+    $('mic-status').textContent = 'Calcul final en cours : 0 / ' + $('mic-progress').max + ' fréquences…';
+    try {
+      const curve = await Acoustics.measureResponse(snapshot, snapshot.microphone, cancelled, (done, total) => {
+        if (!cancelled()) {
+          $('mic-status').textContent = 'Calcul final en cours : ' + done + ' / ' + total + ' fréquences…';
+          $('mic-progress').max = total; $('mic-progress').value = done;
+        }
+      }, undefined, { step });
+      if (cancelled()) return;
+      measuredCurve = curve; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
+      measurementPhase = 'done';
+      $('mic-status').textContent = curve.length + ' points · pas ' + step + ' Hz · maximum de la courbe = 0 dB · volumes finis 3D · coffrets rigides';
+    } catch (error) {
+      if (cancelled()) return;
+      measurementPhase = 'ready'; $('mic-progress').hidden = true; $('mic-progress').value = 0;
+      measuredCurve = previewCurve; measurementPreview = true; $('mic-plot').dataset.preview = 'true';
+      $('mic-status').textContent = 'Mesure impossible : ' + error.message;
+    }
+    $('mic-calculate').disabled = false; $('mic-step').disabled = false; drawMicrophoneCurve();
+  });
   function constrainMicrophone(start, target) {
     const at = f => ({ ...start, x: start.x + (target.x - start.x) * f, y: start.y + (target.y - start.y) * f, z: start.z + (target.z - start.z) * f });
     const valid = f => { const p = at(f); return RoomShape.inside(state.room, p.x, p.y, p.z); };

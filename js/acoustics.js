@@ -25,6 +25,8 @@
     if (s.microphone !== undefined) {
       const m = s.microphone;
       if (!m || typeof m.enabled !== 'boolean') throw new Error('Microphone : état activé/désactivé invalide.');
+      if (m.step !== undefined && (!Number.isInteger(m.step) || m.step < 1 || m.step > 5))
+        throw new Error('Microphone : le pas doit être un entier de 1 à 5 Hz.');
       length(m.x, 0, 15, 'Microphone, X', 'mic-x'); length(m.y, 0, 15, 'Microphone, Y', 'mic-y'); length(m.z, 0, 8, 'Microphone, hauteur', 'mic-z');
       if (m.enabled && !RoomShape.inside(RoomShape.normalize(r), m.x, m.y, m.z)) throw new Error('Microphone : le point de mesure doit rester dans le contour de la pièce et sous le toit.');
     }
@@ -98,7 +100,9 @@
     validateMeasurement(s, point, cancelled);
     return NumericalAcoustics.calculate(s, false, cancelled, point);
   }
-  async function measureResponse(s, point, cancelled = () => false, progress = () => {}, preview) {
+  async function measureResponse(s, point, cancelled = () => false, progress = () => {}, preview, { step = 1, previewOnly = false } = {}) {
+    if (!Number.isInteger(step) || step < 1 || step > 5) throw new Error('Microphone : le pas doit être un entier de 1 à 5 Hz.');
+    if (previewOnly && typeof preview !== 'function') throw new Error('Microphone : fonction d’aperçu requise.');
     validateMeasurement(s, point, cancelled);
     const key = JSON.stringify([s.room, s.boxes]);
     if (!measurementCache || measurementCache.key !== key)
@@ -114,10 +118,15 @@
         preview(peak >= 1e-30 ? coarse.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / peak, 1e-12)) })) : [], coarse.length, previewFrequencies.length);
         await new Promise(resolve => setTimeout(resolve, 0));
       }
+      if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+      if (previewOnly) return;
     }
-    const samples = [], total = (frequencyRange.max - frequencyRange.min) / frequencyRange.step + 1;
+    const samples = [], frequencies = [];
+    for (let frequency = frequencyRange.min; frequency <= frequencyRange.max; frequency += step) frequencies.push(frequency);
+    if (frequencies[frequencies.length - 1] !== frequencyRange.max) frequencies.push(frequencyRange.max);
+    const total = frequencies.length;
     let lastYield = performance.now();
-    for (let frequency = frequencyRange.min; frequency <= frequencyRange.max; frequency += frequencyRange.step) {
+    for (const frequency of frequencies) {
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
       const p = await numerical(frequency, point, cancelled);
       samples.push({ frequency, power: p.re * p.re + p.im * p.im });

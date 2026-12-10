@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=github-link-v1">
+  <link rel="stylesheet" href="css/style.css?v=manual-microphone-v1">
 </head>
 <body>
   <header class="header">
@@ -244,10 +244,18 @@
         <section id="mic-response" class="mic-response" aria-labelledby="mic-response-title" hidden>
           <h3 id="mic-response-title">Réponse au microphone · 15–200 Hz</h3>
           <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
+          <div class="mic-measure-controls">
+            <label for="mic-step">Pas de fréquence
+              <select id="mic-step">
+                <option value="1">1 Hz</option><option value="2">2 Hz</option><option value="3">3 Hz</option><option value="4">4 Hz</option><option value="5">5 Hz</option>
+              </select>
+            </label>
+            <button type="button" id="mic-calculate" disabled>Calculer la réponse</button>
+          </div>
           <progress id="mic-progress" value="0" max="186" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
           <p id="mic-status" class="status" role="status" aria-live="polite"></p>
-          <small>Jaune en pointillés : aperçu provisoire sur 12 fréquences ; bleu continu : résultat final à 1 Hz. L’aperçu peut manquer des pics étroits et son maximum peut changer.</small>
-          <small>Pression omnidirectionnelle à la capsule, somme de tous les subs, de 15 à 200 Hz par pas de 1 Hz. Maximum de la courbe = 0 dB, sans SPL absolu ni lissage ; affichage limité à −60 dB. Le balayage numérique inclut toujours les coffrets et peut être long. Déplacer ou désactiver le micro annule la mesure en cours.</small>
+          <small>Jaune en pointillés : aperçu automatique sur 12 fréquences ; bleu continu : résultat du calcul demandé. Un pas plus grand peut manquer des pics étroits. Le dernier intervalle peut être plus court pour inclure 200 Hz.</small>
+          <small>Pression omnidirectionnelle à la capsule, somme de tous les subs, de 15 à 200 Hz. Maximum de chaque courbe = 0 dB, sans SPL absolu ni lissage ; affichage limité à −60 dB. Le balayage inclut toujours les coffrets et peut être long. Déplacer ou désactiver le micro annule la mesure en cours.</small>
         </section>
       </div>
       <p id="selection-status" class="status"></p>
@@ -367,16 +375,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=github-link-v1"></script>
+  <script src="js/i18n.js?v=manual-microphone-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=split-edge-v1"></script>
   <script src="js/assemblies.js?v=floor-placement-v1"></script>
   <script src="js/response.js"></script>
   <script src="js/numerical-acoustics.js?v=microphone-preview-v1"></script>
-  <script src="js/acoustics.js?v=microphone-preview-v1"></script>
+  <script src="js/acoustics.js?v=manual-microphone-v1"></script>
   <script src="js/editors.js?v=room-plan-orientation-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=microphone-reset-v1"></script>
+  <script src="js/app.js?v=manual-microphone-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

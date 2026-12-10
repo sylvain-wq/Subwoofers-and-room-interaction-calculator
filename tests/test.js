@@ -1900,7 +1900,7 @@
           el('mic-enabled').checked = false; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
           input('mic-x', 3500); input('mic-y', 4500); input('mic-z', 2400);
           el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
-          assert(!el('mic-progress').hidden && el('mic-progress').value === 0, 'progression initiale absente');
+          assert(el('mic-progress').hidden && el('mic-calculate').disabled, 'balayage final démarré sans demande');
           assert(el('mic-enabled').checked && !el('mic-controls').hidden && el('error').hidden, 'activation refusée au lieu de replacer le micro');
           Acoustics.validate(await savedProject());
           await upload(JSON.stringify(configured));
@@ -2035,6 +2035,20 @@
           assert(result.length === 186 && previews.length === 12 && preparations === 1 && solves === 186 && hits === 12, 'fréquences de l’aperçu recalculées inutilement');
           const moved = { ...point, x: 1.5, z: 1.5 }, curve = await Acoustics.measureResponse(s, moved);
           assert(preparations === 1 && solves === 186 && hits === 198, 'déplacement du micro relançant la résolution du champ');
+          for (const [step, expected] of [[1, 186], [2, 94], [3, 63], [4, 48], [5, 38]]) {
+            const progress = [], sampled = await Acoustics.measureResponse(s, point, () => false, (done, total) => progress.push([done, total]), undefined, { step });
+            assert(sampled.length === expected && sampled[0].frequency === 15 && sampled[expected - 1].frequency === 200
+              && sampled.every((p, i) => i === expected - 1 || p.frequency === 15 + i * step)
+              && progress.length === expected && progress.every(([done, total], i) => done === i + 1 && total === expected), 'pas ou progression incorrect : ' + step);
+            assert(sampled.every(p => near(p.db - sampled[0].db, result[p.frequency - 15].db - result[0].db, 1e-8)), 'pression modifiée par le pas');
+          }
+          let previewCount = 0, finalCount = 0;
+          await Acoustics.measureResponse(s, point, () => false, () => { finalCount++; }, () => { previewCount++; }, { previewOnly: true });
+          assert(previewCount === 12 && finalCount === 0, 'aperçu seul lançant un balayage final');
+          for (const step of [0, 6, 1.5, '2']) {
+            let rejected = false; try { await Acoustics.measureResponse(s, point, () => false, () => {}, undefined, { step }); } catch (e) { rejected = /pas/.test(e.message); }
+            assert(rejected, 'pas invalide accepté : ' + step);
+          }
           const cold = original(s), a = await cold(30, moved), b = await cold(200, moved);
           assert(near(curve[15].db - curve[185].db, 20 * Math.log10(Math.hypot(a.re, a.im) / Math.hypot(b.re, b.im)), .002), 'champ réutilisé à une mauvaise position ou précision');
           let count = 0, final = 0, aborted = false;
@@ -2063,6 +2077,13 @@
           observer.observe(el('mic-status'), { childList: true });
         });
         el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
+        const start = performance.now();
+        while (el('mic-calculate').disabled) {
+          if (performance.now() - start > 20000) throw new Error('Aperçu micro non terminé.');
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        assert(el('mic-progress').hidden && el('mic-plot').dataset.preview === 'true', 'aperçu déclenchant automatiquement la réponse');
+        el('mic-calculate').click();
         const status = await finished;
         assert(/^186 points/.test(status) && !el('mic-response').hidden && !el('mic-controls').hidden && el('mic-power-state').textContent === 'On', status);
         assert(!el('mic-progress').hidden && el('mic-progress').value === 186 && el('mic-progress').max === 186, 'barre non terminée');
@@ -2239,6 +2260,16 @@
           mic.checked = false; mic.dispatchEvent(new child.Event('change', { bubbles: true }));
           assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-response').hidden, 'aperçu obsolète conservé après désactivation');
           mic.checked = true; mic.dispatchEvent(new child.Event('change', { bubbles: true }));
+          await waitFor(() => !childDoc.getElementById('mic-calculate').disabled);
+          assert(childDoc.getElementById('mic-progress').hidden && plot.dataset.preview === 'true', 'balayage lancé sans clic');
+          const step = childDoc.getElementById('mic-step');
+          step.value = '4'; step.dispatchEvent(new child.Event('change', { bubbles: true }));
+          childDoc.getElementById('mic-calculate').click();
+          await waitFor(() => /^48 points/.test(childDoc.getElementById('mic-status').textContent));
+          assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-progress').max === 48, 'balayage à 4 Hz incorrect');
+          step.value = '1'; step.dispatchEvent(new child.Event('change', { bubbles: true }));
+          assert(plot.dataset.preview === 'true' && childDoc.getElementById('mic-progress').hidden, 'changement de pas conservant un résultat périmé');
+          childDoc.getElementById('mic-calculate').click();
           await waitFor(() => /^186 points/.test(childDoc.getElementById('mic-status').textContent));
           assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-progress').max === 186, 'résultat final encore marqué provisoire');
         } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
@@ -2251,8 +2282,8 @@
           await loadApplication(target, storage);
           const child = target.contentWindow, childDoc = target.contentDocument, requests = [];
           child.I18n.setLanguage('fr');
-          child.Acoustics.measureResponse = (state, point, cancelled, progress, preview) =>
-            new Promise(resolve => requests.push({ point, cancelled, progress, preview, resolve }));
+          child.Acoustics.measureResponse = (state, point, cancelled, progress, preview, options) =>
+            new Promise(resolve => requests.push({ point, cancelled, progress, preview, options, resolve }));
           const el = id => childDoc.getElementById(id), canvas = el('scene'), plot = el('mic-plot');
           canvas.setPointerCapture = () => {};
           const pointer = (type, x, y, options = {}) => {
@@ -2277,7 +2308,10 @@
           };
           const precise = Array.from({ length: 186 }, (_, i) => ({ frequency: 15 + i, db: -i / 10 }));
           const preview = request => request.preview([precise[0], precise[185]], 2, 12);
-          const finish = async request => { request.resolve(precise); await waitFor(() => /^186 points/.test(el('mic-status').textContent)); };
+          const finishPreview = async request => {
+            assert(request.options.previewOnly, 'calcul final lancé automatiquement');
+            preview(request); request.resolve(); await waitFor(() => !el('mic-calculate').disabled);
+          };
           el('view-top').click();
           el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new child.Event('change', { bubbles: true }));
           await waitFor(() => requests.length === 1);
@@ -2286,30 +2320,39 @@
           pointer('pointerdown', 500, 355);
           assert(!hasCurve() && requests[0].cancelled() && el('mic-progress').hidden, 'aperçu ou calcul précédent conservé en saisissant le micro');
           pointer('pointermove', 540, 355);
-          preview(requests[0]); requests[0].progress(186, 186); requests[0].resolve(precise);
+          preview(requests[0]); requests[0].resolve();
           await tick(250);
           assert(!hasCurve() && requests.length === 1 && /relâchez/.test(el('mic-status').textContent), 'ancienne mesure réaffichée ou recalcul pendant le glissement');
           pointer('pointerup', 540, 355);
           assert(!hasCurve(), 'ancienne courbe réaffichée au relâchement');
           await waitFor(() => requests.length === 2);
           assert(requests[1].point.x > requests[0].point.x, 'nouvelle mesure à l’ancienne position');
-          preview(requests[1]);
+          await finishPreview(requests[1]);
           assert(hasCurve() && plot.dataset.preview === 'true', 'nouvel aperçu non tracé');
-          await finish(requests[1]);
-          assert(hasCurve() && plot.dataset.preview === 'false', 'courbe précise non substituée à l’aperçu');
+          await tick(250);
+          assert(requests.length === 2 && el('mic-progress').hidden, 'balayage lancé sans clic');
+          el('mic-step').value = '3'; el('mic-step').dispatchEvent(new child.Event('change', { bubbles: true }));
+          el('mic-calculate').click(); await waitFor(() => requests.length === 3);
+          assert(requests[2].options.step === 3 && !el('mic-progress').hidden && el('mic-progress').max === 63, 'pas ou progression incorrect au clic');
           pointer('pointerdown', 540, 355);
-          assert(!hasCurve(), 'courbe précise conservée en saisissant le micro');
-          pointer('pointercancel', 540, 355);
-          await waitFor(() => requests.length === 3);
-          preview(requests[2]); await finish(requests[2]);
+          assert(!hasCurve() && requests[2].cancelled(), 'calcul final obsolète non annulé');
+          requests[2].resolve(precise); pointer('pointercancel', 540, 355);
+          await waitFor(() => requests.length === 4);
+          await finishPreview(requests[3]); el('mic-calculate').click(); await waitFor(() => requests.length === 5);
+          requests[4].resolve(precise); await waitFor(() => /^186 points/.test(el('mic-status').textContent));
+          assert(hasCurve() && plot.dataset.preview === 'false', 'courbe précise non substituée à l’aperçu');
+          el('mic-step').value = '5'; el('mic-step').dispatchEvent(new child.Event('change', { bubbles: true }));
+          assert(plot.dataset.preview === 'true' && el('mic-progress').hidden, 'ancienne courbe conservée après changement de pas');
           el('mic-x').value = 1500; el('mic-x').dispatchEvent(new child.Event('input', { bubbles: true }));
           assert(!hasCurve(), 'ancienne courbe conservée après saisie numérique');
-          await waitFor(() => requests.length === 4);
-          assert(requests[3].point.x === 1.5, 'coordonnée numérique ignorée');
-          preview(requests[3]);
+          await waitFor(() => requests.length === 6);
+          assert(requests[5].point.x === 1.5, 'coordonnée numérique ignorée');
+          await finishPreview(requests[5]);
           assert(hasCurve() && plot.dataset.preview === 'true', 'aperçu numérique absent');
-          await finish(requests[3]);
-          assert(hasCurve() && plot.dataset.preview === 'false', 'réponse numérique non finalisée');
+          child.dispatchEvent(new child.Event('pagehide'));
+          assert(JSON.parse(storage.getItem('subwoofer-room.project.v2')).microphone.step === 5, 'pas non sauvegardé');
+          await loadApplication(target, storage);
+          assert(target.contentDocument.getElementById('mic-step').value === '5', 'pas perdu au rechargement');
         } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
       });
       await testAsync('polygone : solveur, masque extérieur et réutilisation précise entre fréquences', async () => {

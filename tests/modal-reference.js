@@ -47,9 +47,25 @@
     return { values: power.map(v => Math.max(-30, 10 * Math.log10(Math.max(v / maximum, 1e-30)))), nx, ny, nz: heights.length, heights, modes };
   }
   const pressure = (s, point) => grid(s, 1, 1, [point.z], point);
-  async function measureResponse(s, point, cancelled = () => false, progress = () => {}) {
-    const samples = [], total = 186;
-    for (let frequency = 15; frequency <= 200; frequency++) {
+  async function measureResponse(s, point, cancelled = () => false, progress = () => {}, preview, { step = 1, previewOnly = false } = {}) {
+    if (preview) {
+      const samples = [];
+      for (const frequency of Acoustics.previewFrequencies) {
+        if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+        const p = pressure({ ...s, frequency }, point);
+        samples.push({ frequency, power: p.re * p.re + p.im * p.im });
+        const peak = Math.max(...samples.map(p => p.power));
+        preview(peak >= 1e-30 ? samples.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / peak, 1e-12)) })) : [], samples.length, Acoustics.previewFrequencies.length);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+      if (previewOnly) return;
+    }
+    const samples = [], frequencies = [];
+    for (let frequency = 15; frequency <= 200; frequency += step) frequencies.push(frequency);
+    if (frequencies[frequencies.length - 1] !== 200) frequencies.push(200);
+    const total = frequencies.length;
+    for (const frequency of frequencies) {
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
       const p = pressure({ ...s, frequency }, point);
       samples.push({ frequency, power: p.re * p.re + p.im * p.im });
