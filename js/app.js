@@ -480,14 +480,19 @@
   }
   function scheduleMeasurement() {
     const key = JSON.stringify([state.room, state.boxes, state.microphone]);
-    if (key === measurementKey) { drawMicrophoneCurve(); return; }
-    measurementKey = key; clearTimeout(measurementTimer);
+    const moving = drag && drag.microphone;
+    if (!moving && key === measurementKey) { drawMicrophoneCurve(); return; }
+    measurementKey = moving ? '' : key; clearTimeout(measurementTimer);
     $('mic-progress').hidden = true; $('mic-progress').value = 0;
     const request = ++measurementRequest;
     measuredCurve = null; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
     $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
     if (!state.microphone.enabled) { $('mic-status').textContent = 'Microphone désactivé.'; return; }
     if (!state.boxes.length) { $('mic-status').textContent = 'Ajoutez un subwoofer pour mesurer une réponse.'; return; }
+    if (moving) {
+      $('mic-status').textContent = 'Déplacez le microphone, puis relâchez pour recalculer la réponse.';
+      return;
+    }
     $('mic-status').textContent = 'Aperçu provisoire en cours : 0 / ' + Acoustics.previewFrequencies.length + ' fréquences…';
     $('mic-progress').max = Acoustics.previewFrequencies.length;
     $('mic-progress').hidden = false;
@@ -732,6 +737,7 @@
       if (tool === 'raise' && Math.abs(projection().height) < .05) { showError('Microphone : passez en vue Face, Gauche, Droite ou Perspective pour régler la hauteur à la souris.'); return; }
       sceneSelected = false; pendingSubClick = null;
       drag = { start: pos, tool: 'microphone', microphone: clone(state.microphone), vertical: tool === 'raise' || Math.abs(Math.sin(elevation)) < .02, heightOnly: tool === 'raise' };
+      scheduleMeasurement();
       fillSceneList(); draw(); canvas.setPointerCapture(event.pointerId); return;
     }
     if (hit && event.button === 0 && !event.ctrlKey && !rotating
@@ -768,7 +774,11 @@
     if (!drag) return;
     if (event.ctrlKey && !(drag.tool === 'pan' && drag.button === 1)) {
       pendingSubClick = null;
-      if (drag.tool !== 'view') drag = { start: drag.last || drag.start, yaw, elevation, tool: 'view', box: null };
+      if (drag.tool !== 'view') {
+        const microphone = drag.microphone;
+        drag = { start: drag.last || drag.start, yaw, elevation, tool: 'view', box: null };
+        if (microphone) scheduleMeasurement();
+      }
     }
     if (drag.box && drag.tool === 'move' && Boolean(event.shiftKey) !== Boolean(drag.heightModifier)) {
       drag.start = drag.last || drag.start; drag.box = clone(state.boxes[selected]); drag.boxes = clone(state.boxes);
@@ -831,16 +841,21 @@
     $('box-angle').value = placed.angle;
     schedule();
   });
-  canvas.addEventListener('pointerup', () => {
+  function releaseDrag() {
+    const microphone = drag && drag.microphone;
     drag = null;
+    if (microphone) scheduleMeasurement();
+  }
+  canvas.addEventListener('pointerup', () => {
+    releaseDrag();
     if (pendingSubClick) {
       selected = pendingSubClick.index; sceneSelected = true; emitterSelected = 0; lockChoices = true;
       fill(); draw();
     }
     pendingSubClick = null;
   });
-  canvas.addEventListener('pointercancel', () => { drag = null; pendingSubClick = null; });
-  canvas.addEventListener('lostpointercapture', () => { drag = null; pendingSubClick = null; });
+  canvas.addEventListener('pointercancel', () => { releaseDrag(); pendingSubClick = null; });
+  canvas.addEventListener('lostpointercapture', () => { releaseDrag(); pendingSubClick = null; });
   document.addEventListener('keyup', event => { if (event.key === 'Control' && drag && drag.tool === 'view') drag = null; });
   document.addEventListener('pointerdown', event => {
     if (event.target === canvas || $('sub-lock-actions').contains(event.target)) return;

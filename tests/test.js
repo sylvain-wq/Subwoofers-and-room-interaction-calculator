@@ -655,6 +655,7 @@
     test('interface : anglais par défaut et français disponible', () => {
       assert(!el('cabinet-obstacles'), 'ancien choix de modèle encore présent');
       assert(doc.documentElement.lang === 'en' && el('language-toggle').textContent === 'Français', 'anglais non sélectionné par défaut');
+      assert(/hold CTRL \+ mouse/.test(doc.querySelector('input[value="view"]').parentElement.textContent), 'geste de rotation non expliqué');
       assert(el('rotate-array').textContent === 'Rotate array by 90°' && /response preview/.test(el('response-preview').getAttribute('aria-label')), 'nouveaux contrôles non traduits');
       win.I18n.setLanguage('fr');
       assert(doc.documentElement.lang === 'fr' && el('language-toggle').textContent === 'English', 'français indisponible');
@@ -2174,6 +2175,75 @@
           mic.checked = true; mic.dispatchEvent(new child.Event('change', { bubbles: true }));
           await waitFor(() => /^186 points/.test(childDoc.getElementById('mic-status').textContent));
           assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-progress').max === 186, 'résultat final encore marqué provisoire');
+        } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
+      });
+      await testAsync('micro interface : effacement immédiat pendant le glissement et reprise aperçu puis courbe précise', async () => {
+        const target = document.createElement('iframe'), storage = memoryStorage(), project = rigidScene();
+        project.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
+        storage.setItem('subwoofer-room.project.v2', JSON.stringify(project)); document.body.appendChild(target);
+        try {
+          await loadApplication(target, storage);
+          const child = target.contentWindow, childDoc = target.contentDocument, requests = [];
+          child.I18n.setLanguage('fr');
+          child.Acoustics.measureResponse = (state, point, cancelled, progress, preview) =>
+            new Promise(resolve => requests.push({ point, cancelled, progress, preview, resolve }));
+          const el = id => childDoc.getElementById(id), canvas = el('scene'), plot = el('mic-plot');
+          canvas.setPointerCapture = () => {};
+          const pointer = (type, x, y, options = {}) => {
+            const rect = canvas.getBoundingClientRect();
+            canvas.dispatchEvent(new child.PointerEvent(type, { bubbles: true, button: 0, pointerId: 1,
+              clientX: rect.left + x * rect.width / canvas.width, clientY: rect.top + y * rect.height / canvas.height, ...options }));
+          };
+          const tick = ms => new Promise(resolve => setTimeout(resolve, ms));
+          const waitFor = async condition => {
+            const start = performance.now();
+            while (!condition()) {
+              if (performance.now() - start > 5000) throw new Error(el('mic-status').textContent);
+              await tick(10);
+            }
+          };
+          const hasCurve = () => {
+            const pixels = plot.getContext('2d').getImageData(0, 0, plot.width, plot.height).data;
+            for (let i = 0; i < pixels.length; i += 4)
+              if ((pixels[i] === 234 && pixels[i + 1] === 198 && pixels[i + 2] === 92)
+                || (pixels[i] === 99 && pixels[i + 1] === 215 && pixels[i + 2] === 240)) return true;
+            return false;
+          };
+          const precise = Array.from({ length: 186 }, (_, i) => ({ frequency: 15 + i, db: -i / 10 }));
+          const preview = request => request.preview([precise[0], precise[185]], 2, 12);
+          const finish = async request => { request.resolve(precise); await waitFor(() => /^186 points/.test(el('mic-status').textContent)); };
+          el('view-top').click();
+          el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new child.Event('change', { bubbles: true }));
+          await waitFor(() => requests.length === 1);
+          preview(requests[0]);
+          assert(hasCurve() && plot.dataset.preview === 'true', 'aperçu absent avant déplacement');
+          pointer('pointerdown', 500, 355);
+          assert(!hasCurve() && requests[0].cancelled() && el('mic-progress').hidden, 'aperçu ou calcul précédent conservé en saisissant le micro');
+          pointer('pointermove', 540, 355);
+          preview(requests[0]); requests[0].progress(186, 186); requests[0].resolve(precise);
+          await tick(250);
+          assert(!hasCurve() && requests.length === 1 && /relâchez/.test(el('mic-status').textContent), 'ancienne mesure réaffichée ou recalcul pendant le glissement');
+          pointer('pointerup', 540, 355);
+          assert(!hasCurve(), 'ancienne courbe réaffichée au relâchement');
+          await waitFor(() => requests.length === 2);
+          assert(requests[1].point.x > requests[0].point.x, 'nouvelle mesure à l’ancienne position');
+          preview(requests[1]);
+          assert(hasCurve() && plot.dataset.preview === 'true', 'nouvel aperçu non tracé');
+          await finish(requests[1]);
+          assert(hasCurve() && plot.dataset.preview === 'false', 'courbe précise non substituée à l’aperçu');
+          pointer('pointerdown', 540, 355);
+          assert(!hasCurve(), 'courbe précise conservée en saisissant le micro');
+          pointer('pointercancel', 540, 355);
+          await waitFor(() => requests.length === 3);
+          preview(requests[2]); await finish(requests[2]);
+          el('mic-x').value = 1500; el('mic-x').dispatchEvent(new child.Event('input', { bubbles: true }));
+          assert(!hasCurve(), 'ancienne courbe conservée après saisie numérique');
+          await waitFor(() => requests.length === 4);
+          assert(requests[3].point.x === 1.5, 'coordonnée numérique ignorée');
+          preview(requests[3]);
+          assert(hasCurve() && plot.dataset.preview === 'true', 'aperçu numérique absent');
+          await finish(requests[3]);
+          assert(hasCurve() && plot.dataset.preview === 'false', 'réponse numérique non finalisée');
         } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
       });
       await testAsync('polygone : solveur, masque extérieur et réutilisation précise entre fréquences', async () => {
