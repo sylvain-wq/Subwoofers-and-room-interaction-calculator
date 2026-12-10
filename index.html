@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=manual-microphone-v1">
+  <link rel="stylesheet" href="css/style.css?v=heatmap-range-v1">
 </head>
 <body>
   <header class="header">
@@ -180,6 +180,7 @@
       <div class="heatmap-controls">
         <label>Carte sonore<select id="heatmap-mode"><option value="volume">Volume 3D — toute la pièce</option><option value="slice">Coupe horizontale</option></select></label>
         <label id="opacity-control" for="volume-opacity">Opacité du volume <output id="volume-opacity-value" for="volume-opacity">8 %</output><input id="volume-opacity" type="range" min="2" max="25" value="8" step="1"></label>
+        <label for="heatmap-floor">Limite basse de la carte <output id="heatmap-floor-value" for="heatmap-floor">−30 dB</output><input id="heatmap-floor" type="range" min="-60" max="-20" value="-30" step="1"></label>
       </div>
       <div class="viewer-stage">
         <div class="viewer-tools">
@@ -264,7 +265,7 @@
       <p class="canvas-help">Sub sélectionné et déverrouillé : flèches du clavier pour déplacer de 1 cm (Maj : 10 cm), selon la vue. Face, Gauche, Droite ou outil Monter / descendre : ↑ / ↓ règlent la hauteur. Suppr / Del supprime le sub sélectionné, même le dernier ; cliquer dans le vide désactive ces raccourcis.</p>
       <p class="canvas-help">Sub sélectionné : glissez son corps pour le déplacer, sa ligne de direction ou sa boule pour le tourner par crans de 15°, sans changer de mode. Maj + glissement règle la hauteur. Cliquez dans le vide pour désélectionner. Ctrl + glissement tourne uniquement la vue. Molette : zoom ; bouton central : panoramique.</p>
       <p class="canvas-help">Chaque nouveau sub ou copie part du sol. Déplacer un sub horizontalement remet sa hauteur au sol, sauf s'il est placé sur un autre sub : il se centre alors dessus. Vous pouvez ensuite réajuster sa hauteur. Un array reste solidaire et son élément le plus bas revient au sol. L’espacement automatique aligne les membres selon X, Y ou Z, dans les limites de la pièce.</p>
-      <div class="legend"><span>Creux ≤ −30 dB</span><div class="gradient"></div><span>Maximum 0 dB</span></div>
+      <div class="legend"><span><span>Creux ≤</span> <output id="heatmap-floor-legend" for="heatmap-floor">−30 dB</output></span><div class="gradient"></div><span>Maximum 0 dB</span></div>
       <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
       <p id="calculation-status" class="status" role="status" aria-live="polite"></p>
       <details>
@@ -375,16 +376,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=16-subwoofers-v1"></script>
+  <script src="js/i18n.js?v=heatmap-range-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=split-edge-v1"></script>
   <script src="js/assemblies.js?v=16-subwoofers-v1"></script>
   <script src="js/response.js"></script>
-  <script src="js/numerical-acoustics.js?v=microphone-preview-v1"></script>
+  <script src="js/numerical-acoustics.js?v=heatmap-range-v1"></script>
   <script src="js/acoustics.js?v=16-subwoofers-v1"></script>
   <script src="js/editors.js?v=room-plan-orientation-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=16-subwoofers-v1"></script>
+  <script src="js/app.js?v=heatmap-range-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

@@ -250,7 +250,7 @@
     for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++)
       assert(near(map.values[j * map.nx + i], map.values[j * map.nx + map.nx - 1 - i], 1e-8), 'symétrie incorrecte');
     assert(near(Math.max(...map.values), 0, 1e-10), 'maximum non normalisé');
-    assert(Math.min(...map.values) >= -30, 'limite visuelle non respectée');
+    assert(Math.min(...map.values) >= -60, 'limite des données non respectée');
   });
   test('volume : champ calculé en hauteur et normalisation globale', () => {
     const s = scene(); s.frequency = 80;
@@ -268,7 +268,7 @@
     const s = scene();
     for (const frequency of [15, 100, 200]) {
       s.frequency = frequency; const map = ModalReference.calculateVolume(s);
-      assert(map.values.every(v => Number.isFinite(v) && v >= -30 && v <= 0), 'niveau volumique invalide');
+      assert(map.values.every(v => Number.isFinite(v) && v >= -60 && v <= 0), 'niveau volumique invalide');
       for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++)
         assert(near(map.values[(k * map.ny + j) * map.nx + i], map.values[(k * map.ny + j) * map.nx + map.nx - 1 - i], 1e-8), 'symétrie volumique incorrecte');
     }
@@ -1647,6 +1647,43 @@
       test('interface : retour au volume complet', () => {
         assert(el('slice-control').hidden && /20 × 16 × 12/.test(el('calculation-status').textContent), 'volume non restauré');
       });
+      await testAsync('carte : plage réglable, légende et recoloration sans recalcul', async () => {
+        const originalSlice = win.Acoustics.calculate, originalVolume = win.Acoustics.calculateVolume;
+        const ctx = el('scene').getContext('2d'), originalFill = ctx.fill;
+        let calls = 0, colors = [];
+        ctx.fill = function (...args) { colors.push(this.fillStyle); return originalFill.apply(this, args); };
+        const fake = volume => {
+          calls++;
+          return { nx: 2, ny: 2, nz: volume ? 2 : 1, heights: volume ? [.5, 1.5] : [1.2],
+            values: volume ? [-60, -30, -20, 0, -60, -30, -20, 0] : [-60, -30, -20, 0], modes: 1 };
+        };
+        win.Acoustics.calculate = () => fake(false);
+        win.Acoustics.calculateVolume = () => fake(true);
+        try {
+          assert(el('heatmap-floor').value === '-30' && el('heatmap-floor-legend').textContent === '−30 dB', 'plage par défaut modifiée');
+          for (const mode of ['slice', 'volume']) {
+            change('heatmap-mode', mode);
+            await new Promise(resolve => setTimeout(resolve, 200));
+            const before = calls;
+            colors = []; input('heatmap-floor', -60);
+            assert(el('heatmap-floor-value').textContent === '−60 dB' && el('heatmap-floor-legend').textContent === '−60 dB'
+              && colors.includes('#cbe9ff') && colors.includes('#58bdad') && colors.includes('#eb3d38'), 'couleurs ou légende incorrectes à −60 dB : ' + mode);
+            colors = []; input('heatmap-floor', -20);
+            assert(el('heatmap-floor-legend').textContent === '−20 dB' && colors.includes('#cbe9ff') && colors.includes('#eb3d38')
+              && !colors.includes('#58bdad') && calls === before, 'écrêtage incorrect ou calcul relancé : ' + mode);
+            input('heatmap-floor', -30);
+          }
+          win.I18n.setLanguage('en');
+          assert(/Map lower limit/.test(el('heatmap-floor').parentElement.textContent) && /Dips ≤/.test(el('heatmap-floor-legend').parentElement.textContent)
+            && el('heatmap-floor-legend').textContent === '−30 dB', 'réglage ou légende non traduits');
+          win.I18n.setLanguage('fr');
+          assert(/Limite basse de la carte/.test(el('heatmap-floor').parentElement.textContent) && /Creux ≤/.test(el('heatmap-floor-legend').parentElement.textContent), 'retour au français incorrect');
+        } finally {
+          ctx.fill = originalFill;
+          win.Acoustics.calculate = originalSlice; win.Acoustics.calculateVolume = originalVolume;
+          input('heatmap-floor', -30); change('heatmap-mode', 'volume');
+        }
+      });
       async function savedProject() {
         let blob;
         const originalCreateURL = win.URL.createObjectURL, originalClick = win.HTMLAnchorElement.prototype.click;
@@ -2164,6 +2201,27 @@
           assert(JSON.stringify((await savedProject()).microphone) === JSON.stringify(configured.microphone), 'affichage arrondi altérant le JSON');
         } finally { await upload(JSON.stringify(backup)); }
       });
+      await testAsync('acoustique numérique : conservation des creux sous −30 dB', async () => {
+        const s = rigidScene(); s.room.q = 100;
+        const prepared = NumericalAcoustics.prepare(s, { cacheFrequencies: true });
+        let checked = false;
+        for (const frequency of [100, 200, 50]) {
+          const map = await prepared(frequency, null, undefined, true);
+          const finite = map.values.filter(Number.isFinite), minimum = Math.min(...finite);
+          if (minimum >= -30) continue;
+          const pointAt = index => {
+            const i = index % map.nx, j = Math.floor(index / map.nx) % map.ny, k = Math.floor(index / (map.nx * map.ny));
+            return { x: (map.xEdges[i] + map.xEdges[i + 1]) / 2, y: (map.yEdges[j] + map.yEdges[j + 1]) / 2,
+              z: (map.zEdges[k] + map.zEdges[k + 1]) / 2 };
+          };
+          const low = await prepared(frequency, pointAt(map.values.indexOf(minimum)));
+          const high = await prepared(frequency, pointAt(map.values.indexOf(0)));
+          const expected = Math.max(-60, 20 * Math.log10(Math.hypot(low.re, low.im) / Math.hypot(high.re, high.im)));
+          assert(near(minimum, expected, 1e-8), 'niveau profond incorrect ou écrêté à −30 dB');
+          checked = true; break;
+        }
+        assert(checked, 'aucun creux sous −30 dB dans les scènes de test');
+      });
       await testAsync('acoustique numérique : carte et mesure avec 16 caissons', async () => {
         const s = rigidScene(), box = s.boxes[0];
         s.room = RoomShape.normalize({ x: 4, y: 4, z: 2.4, q: 20 }); s.slice = 1.2;
@@ -2426,7 +2484,7 @@
         const p = await Acoustics.pressure(s, { x: .8, y: 1.3, z: 1.1 });
         assert(Number.isFinite(p.re) && Number.isFinite(p.im) && p.residual <= 1e-5, 'mesure ponctuelle numérique invalide');
         assert(map.method === 'Volumes finis 3D' && map.residual <= 1e-5 && map.values.some(v => v === null), 'solveur absent, champ hors pièce ou résidu insuffisant');
-        assert(map.values.filter(v => v !== null).every(v => Number.isFinite(v) && v >= -30 && v <= 0), 'champ numérique invalide');
+        assert(map.values.filter(v => v !== null).every(v => Number.isFinite(v) && v >= -60 && v <= 0), 'champ numérique invalide');
         assert(Math.max(...map.values.filter(v => v !== null)) === 0, 'normalisation incorrecte');
         const rectangle = await Acoustics.calculateVolume({ ...s, room: { ...s.room, shape: 'rectangle' } });
         assert(map.values.some((v, i) => v !== null && rectangle.values[i] !== null && Math.abs(v - rectangle.values[i]) > 1), 'L seulement masqué, sans effet acoustique de ses parois');
@@ -2446,7 +2504,9 @@
           s.frequency = frequency; s.room.q = frequency >= 100 ? 100 : 20; const map = await Acoustics.calculateVolume(s);
           for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
             const a = map.values[(k * map.ny + j) * map.nx + i], b = map.values[(k * map.ny + j) * map.nx + map.nx - 1 - i];
-            assert(a === null ? b === null : b !== null && near(a, b, 2e-3), 'symétrie latérale perdue sous le toit');
+            assert(a === null ? b === null : b !== null && (a < -30 || b < -30
+              ? near(10 ** (a / 20), 10 ** (b / 20), 1e-5) : near(a, b, 2e-3)),
+            'symétrie latérale perdue sous le toit : ' + frequency + ' Hz, ' + a + ', ' + b);
           }
           assert(map.residual <= 1e-5, 'convergence insuffisante à ' + frequency + ' Hz');
           assert(Math.max(...map.spacing) <= 343 / (6 * 200), 'maillage insuffisant pour 200 Hz malgré le budget disponible');

@@ -44,7 +44,7 @@
     if (point) return { re: fields[0][0], im: fields[0][1] };
     const power = fields.map(v => v[0] * v[0] + v[1] * v[1]), maximum = Math.max(...power);
     if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul ou indéterminé : vérifiez les niveaux et les polarités des sources.');
-    return { values: power.map(v => Math.max(-30, 10 * Math.log10(Math.max(v / maximum, 1e-30)))), nx, ny, nz: heights.length, heights, modes };
+    return { values: power.map(v => Math.max(-60, 10 * Math.log10(Math.max(v / maximum, 1e-30)))), nx, ny, nz: heights.length, heights, modes };
   }
   const pressure = (s, point) => grid(s, 1, 1, [point.z], point);
   async function measureResponse(s, point, cancelled = () => false, progress = () => {}, preview, { step = 1, previewOnly = false } = {}) {

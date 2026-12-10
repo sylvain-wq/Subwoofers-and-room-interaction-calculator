@@ -587,9 +587,9 @@
   function line(a, b, color) {
     ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   }
-  function color(db) {
+  function color(db, floor) {
     const stops = [[203, 233, 255], [78, 168, 225], [88, 189, 173], [237, 207, 86], [235, 61, 56]];
-    const t = Math.max(0, Math.min(4, (db + 30) / 30 * 4)), i = Math.min(3, Math.floor(t)), f = t - i;
+    const t = Math.max(0, Math.min(4, (db - floor) / -floor * 4)), i = Math.min(3, Math.floor(t)), f = t - i;
     return 'rgb(' + stops[i].map((v, n) => Math.round(v + (stops[i + 1][n] - v) * f)).join(',') + ')';
   }
   function contains(poly, p) {
@@ -635,6 +635,7 @@
   }
   function draw() {
     const r = state.room, p = projection(), pt = (x, y, z) => p.point(x, y, z);
+    const colorFloor = $('heatmap-floor').valueAsNumber;
     $('cube-faces').style.transform = 'rotateX(' + -elevation * 180 / Math.PI + 'deg) rotateY(' + yaw * 180 / Math.PI + 'deg)';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.lineWidth = 1;
@@ -647,7 +648,7 @@
       for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
         const x0 = xEdges[i], x1 = xEdges[i + 1], y0 = yEdges[j], y1 = yEdges[j + 1];
         const value = map.values[j * map.nx + i]; if (value === null) continue;
-        const shade = color(value);
+        const shade = color(value, colorFloor);
         for (const patch of RoomShape.patches(r, x0, y0, x1, y1, map.heights[0]))
           polygon(patch.map(([x, y]) => pt(x, y, map.heights[0])), shade, shade);
       }
@@ -685,7 +686,7 @@
         }
         facesToDraw.push({
           faces, depth: p.depth(x + dx / 2, y + dy / 2, z + dz / 2),
-          shade: color(value), opacity
+          shade: color(value, colorFloor), opacity
         });
       }
     }
@@ -1008,6 +1009,12 @@
   });
   $('volume-opacity').addEventListener('input', () => {
     $('volume-opacity-value').textContent = $('volume-opacity').value + ' %';
+    draw();
+  });
+  $('heatmap-floor').addEventListener('input', () => {
+    const value = $('heatmap-floor').value.replace('-', '−') + ' dB';
+    $('heatmap-floor-value').textContent = value;
+    $('heatmap-floor-legend').textContent = value;
     draw();
   });
   Object.keys(fields).concat(['frequency', 'slice']).forEach(id => $(id).addEventListener('input', commit));

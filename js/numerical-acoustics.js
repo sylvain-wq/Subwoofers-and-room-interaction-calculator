@@ -282,7 +282,7 @@
       }
       const maximum = Math.max(...values.filter(v => v !== null));
       if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul ou coupe hors du volume : vérifiez sources et hauteur de coupe.');
-      return { nx, ny, nz: heights.length, heights, values: values.map(v => v === null ? null : Math.max(-30, 10 * Math.log10(Math.max(v / maximum, 1e-30)))),
+      return { nx, ny, nz: heights.length, heights, values: values.map(v => v === null ? null : Math.max(-60, 10 * Math.log10(Math.max(v / maximum, 1e-30)))),
         method: 'Volumes finis 3D', cells: cells.length, iterations: solution.iterations, residual: solution.residual, spacing: [dx, dy, dz],
         xEdges: edges[0], yEdges: edges[1], zEdges: edges[2], cabinetObstacles: boxes.length > 0,
         airVolume: mesh.airVolume, occupiedVolume: mesh.occupiedVolume, cabinetVolumeError: mesh.volumeError, overlappingCabinets: mesh.overlap };

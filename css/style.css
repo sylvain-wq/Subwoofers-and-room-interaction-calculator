@@ -149,6 +149,7 @@ small { display: block; font-size: .78rem; }
 .frequency-scale span::before { content: ''; position: absolute; bottom: 100%; left: 50%; height: 6px; border-left: 1px solid #879187; }
 .heatmap-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 15px; align-items: center; }
 .heatmap-controls label { min-width: 0; }
+#heatmap-floor { display: block; }
 [hidden] { display: none !important; }
 .canvas-wrap { position: relative; background: #0b0e0d; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 canvas { width: 100%; height: auto; display: block; touch-action: none; cursor: grab; }
