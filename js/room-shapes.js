@@ -103,6 +103,14 @@
     if (area(points) * area(original) <= 0) throw new Error('Un mur ne peut pas traverser le côté opposé.');
     return fromPolygon(room, points);
   }
+  function splitEdge(room, index, fraction) {
+    const points = polygon(room).map(p => p.slice());
+    if (!Number.isInteger(index) || index < 0 || index >= points.length || !Number.isFinite(fraction) || fraction <= 0 || fraction >= 1)
+      throw new Error('Cliquez sur une arête, entre deux coins.');
+    const a = points[index], b = points[(index + 1) % points.length];
+    points.splice(index + 1, 0, a.map((v, axis) => v + (b[axis] - v) * fraction));
+    return fromPolygon(room, points).room;
+  }
   const triangulations = new WeakMap();
   function triangles(room) {
     if (room.shape !== 'polygon') return rectangles(room, 0, 0, room.x, room.y, 0).flatMap(([x, y, X, Y]) => [[[x, y], [X, y], [X, Y]], [[x, y], [X, Y], [x, Y]]]);
@@ -304,6 +312,6 @@
     });
     return lines;
   }
-  root.RoomShape = { tolerance: EPS, normalize, validate, irregular, polygon, resize, fromPolygon, preset, moveBoundary, triangles, center,
+  root.RoomShape = { tolerance: EPS, normalize, validate, irregular, polygon, resize, fromPolygon, preset, moveBoundary, splitEdge, triangles, center,
     ceiling, inside, footprint, overlap, containsBox, maxBase, placeMicrophone, roofEdges, ridge, rectangles, patches, translationLines };
 })(globalThis);

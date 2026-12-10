@@ -146,6 +146,7 @@ dialog::backdrop { background: #000b; }
 .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 24px; align-items: start; }
 .editor-layout canvas { background: #0b0e0d; border: 1px solid var(--border); border-radius: 5px; }
 .editor-controls h3 { margin-top: 20px; }
+#drawing-split[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #253022; }
 .dialog-actions { position: sticky; bottom: -24px; background: var(--surface); padding: 15px 0; border-top: 1px solid var(--border); margin-top: 16px; }
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr; padding: 14px; } .panel { padding: 18px; }

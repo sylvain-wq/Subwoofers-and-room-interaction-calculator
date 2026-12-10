@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=frequency-200-v1">
+  <link rel="stylesheet" href="css/style.css?v=split-edge-v1">
 </head>
 <body>
   <header class="header">
@@ -277,6 +277,8 @@
         <div id="drawing-room-shape">
           <h3>Contour fermé</h3>
           <label>Plan au sol<select id="drawing-shape"><option value="rectangle">Rectangle</option><option value="l">Pièce en L</option><option value="v">Forme en V</option><option value="polygon">Forme libre / angles</option></select></label>
+          <button type="button" id="drawing-split" class="secondary" aria-pressed="false" aria-describedby="drawing-split-help">Séparer une arête</button>
+          <small id="drawing-split-help">Activez ce bouton, puis cliquez sur une arête pour ajouter un coin déplaçable. Maximum : 32 coins.</small>
           <small>Vue du dessus : les coins bougent en X/Y seulement. Le plancher reste horizontal à Z = 0 ; seul le plafond peut être incliné.</small>
           <small>Glissez un mur pour déplacer ce côté seulement. Glissez une boule ronde pour déplacer un seul coin et créer un angle. Le contour reste fermé ; les croisements sont refusés.</small>
         </div>
@@ -351,14 +353,14 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=frequency-200-v1"></script>
+  <script src="js/i18n.js?v=split-edge-v1"></script>
   <script src="js/geometry.js"></script>
-  <script src="js/room-shapes.js?v=room-editor-v2"></script>
+  <script src="js/room-shapes.js?v=split-edge-v1"></script>
   <script src="js/assemblies.js?v=wall-placement-v1"></script>
   <script src="js/response.js"></script>
   <script src="js/numerical-acoustics.js?v=frequency-200-v1"></script>
   <script src="js/acoustics.js?v=frequency-200-v1"></script>
-  <script src="js/editors.js?v=room-editor-v2"></script>
+  <script src="js/editors.js?v=split-edge-v1"></script>
   <script src="js/response-editor.js"></script>
   <script src="js/app.js?v=frequency-200-v1"></script>
   <script src="js/mouse.js"></script>

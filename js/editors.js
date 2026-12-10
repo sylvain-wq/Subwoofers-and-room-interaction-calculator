@@ -5,12 +5,16 @@
   const unitInfo = { mm: [1000, 'mm'], m: [1, 'm'], in: [1 / .0254, 'po'], ft: [1 / .3048, 'pi'] };
   const ids = ['drawing-w', 'drawing-d', 'drawing-h', 'drawing-u', 'drawing-v'];
   const units = {}, shown = {};
-  let draft, kind, selected, source = 0, apply, gesture = null, boundary = null, adjustment = '';
+  let draft, kind, selected, source = 0, apply, gesture = null, boundary = null, adjustment = '', splitting = false;
   const box = () => draft.boxes[selected];
   const dimensions = () => kind === 'room' ? draft.room : box();
   const keys = () => kind === 'room' ? ['x', 'y', 'z'] : ['w', 'd', 'h'];
   const emitter = () => box().emitters[source];
   function error(message) { $('drawing-error').textContent = message; $('drawing-error').hidden = !message; }
+  function setSplitMode(active) {
+    splitting = active; $('drawing-split').setAttribute('aria-pressed', String(active));
+    plan.style.cursor = active ? 'crosshair' : kind === 'room' ? 'default' : 'grab';
+  }
   function display(value, id) { return String(Number((value * unitInfo[units[id]][0]).toFixed({ mm: 1, m: 3, in: 2, ft: 3 }[units[id]]))); }
   function write(id, value) { $(id).value = display(value, id); shown[id] = $(id).value; }
   function read(id, original) { return $(id).value === shown[id] ? original : $(id).valueAsNumber / unitInfo[units[id]][0]; }
@@ -155,7 +159,8 @@
       text(ctx, display(d[k[0]], 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1] + ' · X', t.x, t.y + 28);
       text(ctx, display(d[k[1]], 'drawing-d') + ' ' + unitInfo[units['drawing-d']][1] + ' · Y', t.x + w + 10, t.y - h / 2);
     }
-    $('drawing-size').textContent = 'Grille : ' + display(t.extent / 10, 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1]
+    $('drawing-size').textContent = splitting ? 'Cliquez sur une arête pour ajouter un coin. Recliquez sur le bouton pour annuler.'
+      : 'Grille : ' + display(t.extent / 10, 'drawing-w') + ' ' + unitInfo[units['drawing-w']][1]
       + (kind === 'room' ? ' par carreau. Glissez un mur ou une boule ronde.' : ' par carreau. Glissez pour redessiner les dimensions au sol.');
     if (kind !== 'box') return;
     const fc = faceCanvas.getContext('2d'), f = faceTransform();
@@ -172,17 +177,17 @@
     text(fc, RoomGeometry.faceNames[emitter().face] + ' · vue en coordonnées locales de la face', 24, 28);
     text(fc, '0', f.x - 18, f.y + 18);
   }
-  function hitBoundary(position, transform) {
+  function hitBoundary(position, transform, corners = true) {
     const points = RoomShape.polygon(draft.room).map(([x, y]) => [transform.x + x * transform.scale, transform.y - y * transform.scale]);
     const tolerance = 12 * plan.width / plan.getBoundingClientRect().width;
     const corner = points.findIndex(p => Math.hypot(position[0] - p[0], position[1] - p[1]) <= tolerance);
-    if (corner >= 0) return { index: corner, corner: true };
+    if (corners && corner >= 0) return { index: corner, corner: true };
     let nearest = null, distance = tolerance;
     points.forEach((a, i) => {
       const b = points[(i + 1) % points.length], dx = b[0] - a[0], dy = b[1] - a[1];
       const t = Math.max(0, Math.min(1, ((position[0] - a[0]) * dx + (position[1] - a[1]) * dy) / (dx * dx + dy * dy)));
       const d = Math.hypot(position[0] - a[0] - t * dx, position[1] - a[1] - t * dy);
-      if (d < distance) { distance = d; nearest = { index: i, corner: false }; }
+      if (d < distance) { distance = d; nearest = { index: i, corner: false, fraction: t }; }
     });
     return nearest;
   }
@@ -212,7 +217,18 @@
     if (!validDimensions()) { error('Corrigez les dimensions avant de dessiner.'); return; }
     const transform = planTransform(), start = coordinates(plan, event);
     if (kind === 'room') {
-      boundary = hitBoundary(start, transform);
+      boundary = hitBoundary(start, transform, !splitting);
+      if (splitting) {
+        event.preventDefault();
+        try {
+          if (!boundary) throw new Error('Cliquez sur une arête, entre deux coins.');
+          const next = { ...draft, room: RoomShape.splitEdge(draft.room, boundary.index, boundary.fraction) };
+          Acoustics.validate(next);
+          draft = next; boundary = { index: boundary.index + 1, corner: true };
+          setSplitMode(false); error(''); fill();
+        } catch (e) { error(e.message); }
+        draw(); return;
+      }
       if (!boundary) { draw(); return; }
     }
     gesture = { type: 'plan', transform, start, original: JSON.parse(JSON.stringify(draft)), offset: [0, 0] };
@@ -220,7 +236,11 @@
   });
   plan.addEventListener('pointermove', event => {
     if (!gesture || gesture.type !== 'plan') {
-      if (kind === 'room' && validDimensions()) plan.style.cursor = hitBoundary(coordinates(plan, event), planTransform()) ? 'grab' : 'default';
+      if (kind === 'room' && validDimensions()) {
+        const hit = hitBoundary(coordinates(plan, event), planTransform(), !splitting);
+        plan.style.cursor = splitting ? 'crosshair' : hit ? 'grab' : 'default';
+        if (splitting) { boundary = hit; draw(); }
+      }
       return;
     }
     const p = coordinates(plan, event), t = gesture.transform, d = dimensions(), k = keys();
@@ -267,8 +287,13 @@
   $('drawing-shape').addEventListener('change', () => {
     try {
       readFields(); draft.room = RoomShape.preset(draft.room, $('drawing-shape').value);
-      boundary = null; check(); fill(); draw();
+      boundary = null; setSplitMode(false); check(); fill(); draw();
     } catch (e) { error(e.message); $('drawing-shape').value = draft.room.shape; }
+  });
+  $('drawing-split').addEventListener('click', () => {
+    readFields();
+    if (!check() && !splitting) return;
+    gesture = null; boundary = null; setSplitMode(!splitting); draw();
   });
   $('drawing-emitter').addEventListener('change', () => { readFields(); source = Number($('drawing-emitter').value); fill(); draw(); });
   $('drawing-face-select').addEventListener('change', () => {
@@ -283,7 +308,7 @@
     readFields(); box().emitters.splice(source, 1); source = Math.min(source, box().emitters.length - 1); fill(); check(); draw();
   });
   for (const id of ['drawing-close', 'drawing-cancel']) $(id).addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { gesture = null; });
+  dialog.addEventListener('close', () => { gesture = null; setSplitMode(false); });
   $('drawing-apply').addEventListener('click', () => {
     readFields();
     if (!check()) return;
@@ -294,7 +319,7 @@
   root.DrawingEditors = {
     open(nextKind, state, index, system, fieldUnits, callback) {
       kind = nextKind; selected = index; draft = JSON.parse(JSON.stringify(state)); source = 0; apply = callback; gesture = null;
-      boundary = null;
+      boundary = null; setSplitMode(false);
       adjustment = ''; $('drawing-adjustment').hidden = true;
       $('drawing-title').textContent = kind === 'room' ? 'Dessiner la pièce' : 'Dessiner le caisson et ses haut-parleurs';
       $('drawing-help').textContent = kind === 'room'

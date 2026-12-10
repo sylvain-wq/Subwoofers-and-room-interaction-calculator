@@ -295,6 +295,35 @@
       assert(failed, 'croisement, chevauchement, fermeture dupliquée ou coordonnée invalide accepté');
     }
   });
+  test('contour : séparation des murs droits, obliques, rentrants et de fermeture', () => {
+    const r = RoomShape.normalize(scene().room);
+    const surface = room => RoomShape.triangles(room).reduce((sum, [a, b, c]) =>
+      sum + Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2, 0);
+    for (const room of [r, RoomShape.preset(r, 'l'), RoomShape.preset(r, 'v'), RoomShape.moveBoundary(r, 2, [-.7, -.4], true).room,
+      { ...r, shape: 'polygon', vertices: RoomShape.polygon(r).slice().reverse() }]) {
+      const points = RoomShape.polygon(room), before = JSON.stringify(room);
+      for (const index of [0, 2, points.length - 1]) {
+        const next = RoomShape.splitEdge(room, index, .25), inserted = next.vertices[index + 1], a = points[index], b = points[(index + 1) % points.length];
+        RoomShape.validate(next);
+        assert(next.vertices.length === points.length + 1 && inserted.every((v, axis) => near(v, a[axis] + (b[axis] - a[axis]) * .25, 1e-10)), 'point non placé sur le mur cliqué');
+        assert(JSON.stringify(next.vertices.filter((_, i) => i !== index + 1)) === JSON.stringify(points), 'autres coins déplacés');
+        assert(next.x === room.x && next.y === room.y && next.z === room.z && next.roof === room.roof
+          && near(surface(next), surface(room), 1e-9) && JSON.stringify(room) === before, 'surface, dimensions, toit ou original modifiés');
+      }
+    }
+  });
+  test('contour : séparation refusée près des coins et au-delà de 32 coins', () => {
+    const r = RoomShape.normalize(scene().room), dense = { ...r, shape: 'polygon', vertices: Array.from({ length: 32 }, (_, i) => {
+      const t = i % 8 / 8;
+      return [[r.x * t, 0], [r.x, r.y * t], [r.x * (1 - t), r.y], [0, r.y * (1 - t)]][Math.floor(i / 8)];
+    }) };
+    RoomShape.validate(dense);
+    for (const [room, index, fraction, message] of [[r, 0, 0, /entre deux coins/], [r, 0, .01, /100 mm/], [dense, 0, .5, /32 coins/]]) {
+      const before = JSON.stringify(room); let rejected = false;
+      try { RoomShape.splitEdge(room, index, fraction); } catch (e) { rejected = message.test(e.message); }
+      assert(rejected && JSON.stringify(room) === before, 'séparation invalide acceptée ou contour original modifié');
+    }
+  });
   test('polygone concave : empreinte complète, découpage exact et micro intérieur', () => {
     const r = RoomShape.preset(RoomShape.normalize({ ...scene().room, shape: 'l', notchX: 2, notchY: 2 }), 'polygon');
     const b = { ...scene().boxes[0], w: 2, d: .4, x: .95, y: 2.75, angle: -45 };
@@ -635,6 +664,53 @@
         } finally {
           if (el('drawing-dialog').open) el('drawing-cancel').click();
           if (el('room-dialog').open) el('room-cancel').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
+      await testAsync('éditeur : séparer une arête, déplacer le nouveau coin, annuler et conserver le JSON', async () => {
+        const backup = await savedProject(), configured = { ...backup, room: RoomShape.normalize(scene().room), boxes: scene().boxes,
+          microphone: { enabled: false, x: 2, y: 2.5, z: 1.2 } };
+        configured.boxes[0].y = 2;
+        try {
+          await upload(JSON.stringify(configured)); changeUnit('mm');
+          el('edit-room').click(); el('draw-room').click();
+          const plan = el('drawing-plan'), button = el('drawing-split'), scale = 68, x = 189, y = 420;
+          const click = (px, py) => { pointer(plan, 'pointerdown', px, py); pointer(plan, 'pointerup', px, py); };
+          button.click(); button.click();
+          assert(button.getAttribute('aria-pressed') === 'false', 'outil non annulable par son bouton');
+          button.click(); el('language-toggle').click();
+          assert(button.textContent === 'Split an edge' && /Click an edge/.test(el('drawing-size').textContent), 'outil non traduit en anglais');
+          el('language-toggle').click();
+          click(325, 250);
+          assert(!el('drawing-error').hidden && button.getAttribute('aria-pressed') === 'true', 'clic hors mur consommant l’outil');
+          click(x + .02 * scale, y);
+          assert(/100 mm/.test(el('drawing-error').textContent), 'petite arête acceptée');
+          button.click();
+          assert(el('drawing-error').hidden && button.getAttribute('aria-pressed') === 'false', 'annulation conservant l’erreur du clic rejeté');
+          button.click();
+          click(x + 1.4 * scale, y + 3);
+          assert(el('drawing-error').hidden && button.getAttribute('aria-pressed') === 'false' && el('drawing-shape').value === 'polygon', 'séparation non appliquée ou outil encore actif');
+          el('drawing-apply').click(); el('room-apply').click();
+          const split = await savedProject();
+          assert(split.room.vertices.length === 5 && near(split.room.vertices[1][0], 1.4, 1e-9) && split.room.vertices[1][1] === 0, 'clic non projeté sur le mur ou point non sauvegardé');
+          el('edit-room').click(); el('draw-room').click();
+          pointer(plan, 'pointerdown', x + 1.4 * scale, y);
+          pointer(plan, 'pointermove', x + 1.4 * scale, y - .5 * scale); pointer(plan, 'pointerup', x + 1.4 * scale, y - .5 * scale);
+          el('drawing-apply').click(); el('room-apply').click();
+          const moved = await savedProject();
+          assert(near(moved.room.vertices[1][1], .5, 1e-9)
+            && JSON.stringify(moved.room.vertices.filter((_, i) => i !== 1)) === JSON.stringify(RoomShape.polygon(configured.room)), 'nouveau coin non indépendant');
+          await upload(JSON.stringify(moved));
+          assert(JSON.stringify((await savedProject()).room) === JSON.stringify(moved.room), 'coin perdu au rechargement');
+          el('edit-room').click(); el('draw-room').click(); button.click();
+          click(x, y - 2.5 * scale);
+          assert(el('drawing-error').hidden && button.getAttribute('aria-pressed') === 'false', 'mur de fermeture non séparable');
+          el('drawing-cancel').click(); el('room-cancel').click();
+          assert(JSON.stringify((await savedProject()).room) === JSON.stringify(moved.room), 'annulation conservant le coin ajouté');
+        } finally {
+          if (el('drawing-dialog').open) el('drawing-cancel').click();
+          if (el('room-dialog').open) el('room-cancel').click();
+          if (doc.documentElement.lang !== 'fr') el('language-toggle').click();
           await upload(JSON.stringify(backup));
         }
       });
