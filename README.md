@@ -30,6 +30,7 @@ The header's **Buy me a tea · PayPal** button opens the owner's PayPal.Me link 
 - Follow changes locally by opening `index.html` and refreshing after updates. **Publish to GitHub Pages only when explicitly requested**, then verify the published version.
 - To publish: GitHub → **Actions** → **Publish GitHub Pages (manual)** → **Run workflow**, selecting the desired branch (`main` by default).
 - The workflow uses **GitHub Actions** as the Pages source, not automatic branch deployment. Only `index.html`, `css/`, `js/`, and `audio/` are included in the published site.
+- Deployment waits up to 60 seconds for the uploaded artifact to become visible and uses a separate artifact name per attempt, avoiding missing-file races and duplicate artifacts on retries.
 - Updated styles and translations use versioned asset URLs to avoid mixing old cached files with new markup. If an open tab still shows the previous page, refresh with **Ctrl+F5**.
 
 ## Scene and navigation

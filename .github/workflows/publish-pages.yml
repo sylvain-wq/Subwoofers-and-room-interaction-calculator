@@ -15,6 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
       pages: write
       id-token: write
     environment:
@@ -34,7 +35,30 @@ jobs:
       - name: Upload the site
         uses: actions/upload-pages-artifact@v4
         with:
+          name: github-pages-${{ github.run_attempt }}
           path: _site
+      - name: Wait for artifact metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_attempt }}
+        run: |
+          for attempt in {1..12}; do
+            count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+              --jq "[.artifacts[] | select(.name == \"$ARTIFACT_NAME\" and .expired == false)] | length")"
+            if [ "$count" = 1 ]; then
+              exit 0
+            fi
+            if [ "$count" != 0 ]; then
+              echo "::error::Expected one $ARTIFACT_NAME artifact, found $count."
+              exit 1
+            fi
+            echo "Waiting for $ARTIFACT_NAME metadata ($attempt/12)..."
+            sleep 5
+          done
+          echo "::error::Uploaded artifact is still unavailable after 60 seconds."
+          exit 1
       - name: Publish
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
