@@ -483,18 +483,38 @@
     let failed = false; try { Assemblies.relocate(impossible, s.room); } catch (error) { failed = /même séparé/.test(error.message); }
     assert(failed && before === JSON.stringify(impossible), 'caisson impossible accepté ou données modifiées');
   });
-  test('empilage : centrage, retour au sol, hauteur libre et manque de place explicite', () => {
+  test('déplacement horizontal : retour au sol avant le toit et array abaissé solidairement', () => {
+    const room = RoomShape.normalize({ ...scene().room, roof: 'gable', eaveZ: 1.2 }), b = { ...scene().boxes[0], y: 1, z: 1.7 };
+    const before = JSON.stringify(b), moved = Assemblies.move([b], 0, { ...b, x: 0 }, room, true)[0];
+    assert(moved.x === 0 && moved.z === 0 && JSON.stringify(b) === before, 'hauteur conservée, toit bloquant le sol ou original modifié');
+    const array = [{ ...b, z: .7, arrayId: 7 }, { ...b, z: 1.2, arrayId: 7 }];
+    const placed = Assemblies.move(array, 1, { ...array[1], x: 2.5 }, room, true);
+    assert(near(placed[0].z, 0, 1e-12) && near(placed[1].z, .5, 1e-12) && placed.every(box => box.x === 2.5 && box.arrayId === 7), 'array non abaissé par sa base ou déformé');
+    let failed = false;
+    try { Assemblies.move([b, { ...b, x: 0, z: 0 }], 0, { ...b, x: -.2 }, room); } catch (e) { failed = /dépasse/.test(e.message); }
+    assert(failed, 'position numérique hors pièce corrigée par empilage au lieu d’être rejetée');
+  });
+  test('duplication : copie au sol depuis une hauteur libre et pas de recherche en hauteur', () => {
+    const room = RoomShape.normalize(scene().room), b = { ...scene().boxes[0], x: .5, y: .5, z: 1.2, arrayId: 7, locked: true };
+    const copied = Assemblies.duplicate([b], 0, room);
+    assert(copied[1].z === 0 && !copied[1].locked && copied[1].arrayId === undefined && b.z === 1.2, 'copie en hauteur ou encore attachée/verrouillée');
+    let failed = false;
+    try { Assemblies.duplicate([{ ...b, x: 0, y: 0, z: 0, w: 2, d: 2 }, b], 1, { ...room, x: 2, y: 2 }); }
+    catch (e) { failed = /Aucun emplacement libre/.test(e.message); }
+    assert(failed, 'copie créée en hauteur quand le sol est occupé');
+  });
+  test('empilage : centrage depuis une hauteur libre, retour au sol et manque de place explicite', () => {
     const room = RoomShape.normalize(scene().room), b = scene().boxes[0];
     const base = { ...b, x: 1, y: 1, w: 1, d: 1, h: 1, angle: -20 };
     const original = { ...b, x: .1, y: .1, z: 0, angle: 30 };
-    const stacked = Assemblies.stack([base, { ...original, x: 1.2, y: 1.1 }], 1, room, original);
+    const stacked = Assemblies.stack([base, { ...original, x: 1.2, y: 1.1, z: 1.8 }], 1, room);
     assert(stacked[1].x === 1.25 && stacked[1].y === 1.25 && stacked[1].z === 1 && stacked[1].angle === 30 && !stacked[1].arrayId, 'centrage ou attachement incorrect');
-    const pulled = Assemblies.stack([base, { ...stacked[1], x: 3, y: 3 }], 1, room, stacked[1]);
+    const pulled = Assemblies.stack([base, { ...stacked[1], x: 3, y: 3 }], 1, room);
     assert(pulled[1].z === 0, 'sub hors de son support resté en hauteur');
     const floating = { ...b, x: 3, y: 3, z: .7 };
-    assert(Assemblies.stack([base, floating], 1, room, floating)[1].z === .7, 'hauteur libre perdue');
+    assert(Assemblies.stack([base, floating], 1, room)[1].z === 0, 'hauteur libre conservée après déplacement');
     let failed = false;
-    try { Assemblies.stack([{ ...base, h: 2.3 }, { ...original, x: 1.2, y: 1.1 }], 1, room, original); }
+    try { Assemblies.stack([{ ...base, h: 2.3 }, { ...original, x: 1.2, y: 1.1 }], 1, room); }
     catch (error) { failed = /Empilage impossible/.test(error.message); }
     assert(failed, 'empilage traversant le plafond accepté');
   });
@@ -741,12 +761,40 @@
           await upload(JSON.stringify(backup));
         }
       });
-      await testAsync('gestes : sélection Déplacer, empilage centré, sortie du support et Maj sans saut', async () => {
+      await testAsync('placement : création et copie au sol, hauteur réajustable et reset numérique/clavier', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
+        configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
+        configured.boxes = [{ ...configured.boxes[0], x: 1, y: 1, z: .8, angle: 0, w: .5, d: .5, h: .5, locked: false,
+          emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }] }];
+        delete configured.boxes[0].arrayId; configured.microphone.enabled = false;
+        try {
+          await upload(JSON.stringify(configured)); changeUnit('mm');
+          el('add').click();
+          assert(Number(el('box-z').value) === 0, 'création héritant de la hauteur sélectionnée');
+          el('sub-cancel').click(); el('duplicate-sub').click();
+          const copied = await savedProject();
+          assert(copied.boxes[1].z === 0 && copied.boxes[0].z === .8, 'copie en hauteur ou original abaissé');
+          el('remove').click(); input('box-x', 1200);
+          assert(Number(el('box-z').value) === 0 && el('error').hidden, 'déplacement X ne remettant pas au sol');
+          input('box-z', 800);
+          assert(Number(el('box-z').value) === 800, 'réglage volontaire de hauteur supprimé');
+          input('box-y', 1200);
+          assert(Number(el('box-z').value) === 0, 'déplacement Y conservant la hauteur');
+          input('sub-height', .8); el('view-top').click(); key('ArrowRight');
+          assert(Number(el('box-z').value) === 0 && el('error').hidden, 'clavier conservant la hauteur du curseur');
+          input('sub-height', .8); el('view-front').click(); key('ArrowUp');
+          assert(near(Number(el('box-z').value), 810, 1e-6), 'réajustement vertical au clavier perdu');
+        } finally {
+          if (el('sub-dialog').open) el('sub-cancel').click();
+          await upload(JSON.stringify(backup)); el('view-reset').click();
+        }
+      });
+      await testAsync('gestes : empilage depuis une hauteur libre, retour au sol et reset après Maj', async () => {
         const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup));
         configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
         const b = { ...configured.boxes[0], w: .5, d: .5, h: .5, x: 2, y: 2, z: 0, angle: 0, locked: false,
           emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }] };
-        delete b.arrayId; configured.boxes = [b, { ...b, x: .5 }];
+        delete b.arrayId; configured.boxes = [b, { ...b, x: .5, z: .9 }];
         configured.microphone.enabled = false;
         const canvas = el('scene'), scale = 780 / 8, vertical = Math.hypot(.42, .86);
         const point = (x, y) => [500 + (x - 2) * scale, 355 + (y - 2) * vertical * scale];
@@ -768,7 +816,7 @@
           assert(raised.z > .5 && raised.x === 3 && raised.y === 2, 'Maj déplaçant horizontalement ou sans hauteur en vue de dessus');
           pointer(canvas, 'pointermove', x + 10, y - 50);
           const released = await savedProject();
-          assert(released.boxes[1].z === raised.z && released.boxes[1].x > raised.x, 'saut au relâchement de Maj');
+          assert(released.boxes[1].z === 0 && released.boxes[1].x > raised.x, 'hauteur non remise au sol après relâchement de Maj');
           pointer(canvas, 'pointermove', x + 50, y - 70, { ctrlKey: true, shiftKey: true });
           pointer(canvas, 'pointerup', x + 50, y - 70);
           assert(JSON.stringify((await savedProject()).boxes) === JSON.stringify(released.boxes), 'Ctrl + Maj déplaçant les subs au lieu de la vue');

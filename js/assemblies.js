@@ -107,9 +107,9 @@
   function duplicate(boxes, index, room) {
     if (boxes.length >= 8) throw new Error('Le projet est limité à huit subs.');
     const original = boxes[index], angle = RoomGeometry.angle(original) * Math.PI / 180;
-    for (let n = 1; n <= boxes.length + 1; n++) for (const [x, y, z] of [[original.w * n, 0, 0], [0, original.d * n, 0], [0, 0, original.h * n], [-original.w * n, 0, 0], [0, -original.d * n, 0], [0, 0, -original.h * n]]) {
+    for (let n = 1; n <= boxes.length + 1; n++) for (const [x, y] of [[original.w * n, 0], [0, original.d * n], [-original.w * n, 0], [0, -original.d * n]]) {
       const next = clone(original); delete next.arrayId; next.locked = false;
-      next.x += Math.cos(angle) * x - Math.sin(angle) * y; next.y += Math.sin(angle) * x + Math.cos(angle) * y; next.z += z;
+      next.x += Math.cos(angle) * x - Math.sin(angle) * y; next.y += Math.sin(angle) * x + Math.cos(angle) * y; next.z = 0;
       if (RoomShape.containsBox(room, next) && boxes.every(b => !collides(b, next))) return [...boxes, next];
     }
     throw new Error('Aucun emplacement libre trouvé pour la copie. Déplacez le sub ou agrandissez la pièce.');
@@ -235,13 +235,19 @@
       + (detached ? ' Un array trop grand a été détaché.' : '')
       + (overlapping ? ' Certains caissons se chevauchent : repositionnez-les.' : '') : '' };
   }
-  function stack(boxes, index, room, previous = boxes[index]) {
+  function move(boxes, index, target, room, constrain = false) {
+    const indices = members(boxes, index), floor = Math.min(...indices.map(i => boxes[i].z));
+    const grounded = boxes.map((b, i) => indices.includes(i) ? { ...b, z: b.z - floor } : b);
+    const placed = place(grounded, index, { ...target, z: grounded[index].z }, room, constrain);
+    for (const i of indices) if (!RoomShape.containsBox(room, placed[i]))
+      throw new Error('S' + (i + 1) + ' : le caisson dépasse le contour de la pièce ou le toit incliné.');
+    return stack(placed, index, room);
+  }
+  function stack(boxes, index, room) {
     if (members(boxes, index).length > 1) return boxes;
     const b = boxes[index], footprint = RoomShape.footprint(b);
-    const supported = boxes.some((other, i) => i !== index && Math.abs(previous.z - other.z - other.h) < .002
-      && RoomShape.overlap(RoomShape.footprint(previous), RoomShape.footprint(other)) > 1e-8);
-    const supports = boxes.filter((other, i) => i !== index && RoomShape.overlap(footprint, RoomShape.footprint(other)) > 1e-8
-      && (b.z < .002 || supported || Math.abs(other.z + other.h - b.z) < .08)).sort((a, c) => c.z + c.h - a.z - a.h);
+    const supports = boxes.filter((other, i) => i !== index && RoomShape.overlap(footprint, RoomShape.footprint(other)) > 1e-8)
+      .sort((a, c) => c.z + c.h - a.z - a.h);
     for (const support of supports) {
       const next = { ...b, x: support.x + (support.w - b.w) / 2, y: support.y + (support.d - b.d) / 2, z: support.z + support.h };
       if (RoomShape.containsBox(room, next) && boxes.every((other, i) => i === index || !collides(next, other))) {
@@ -249,7 +255,6 @@
       }
     }
     if (supports.length) throw new Error('Empilage impossible à cet endroit : manque de hauteur ou autre caisson au-dessus.');
-    if (!supported) return boxes;
     const result = boxes.slice(); result[index] = { ...b, z: 0 }; return result;
   }
   function spacing(boxes, index, room, axis) {
@@ -309,5 +314,5 @@
       return at(Math.min(gap, low));
     } };
   }
-  root.Assemblies = { members, locked, contact, collides, transform, place, rotation, duplicate, attach, detach, heights, relocate, stack, spacing };
+  root.Assemblies = { members, locked, contact, collides, transform, place, move, rotation, duplicate, attach, detach, heights, relocate, stack, spacing };
 })(globalThis);

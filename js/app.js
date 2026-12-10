@@ -279,7 +279,9 @@
     if (box && ['x', 'y', 'z', 'angle'].some(key => box[key] !== previous[key])) {
       const rotationOnly = !roomChanged && ['x', 'y', 'z', 'w', 'd', 'h'].every(key => box[key] === previous[key])
         && RoomGeometry.angle(box) !== RoomGeometry.angle(previous);
-      next.boxes = rotationOnly ? rotateTo(RoomGeometry.angle(box), next.boxes, next.room) : Assemblies.place(state.boxes, selected, box, next.room);
+      const horizontal = !roomChanged && (box.x !== previous.x || box.y !== previous.y) && RoomGeometry.angle(box) === RoomGeometry.angle(previous);
+      next.boxes = rotationOnly ? rotateTo(RoomGeometry.angle(box), next.boxes, next.room)
+        : (horizontal ? Assemblies.move : Assemblies.place)(state.boxes, selected, box, next.room);
     }
     let adjustment = '';
     if (roomChanged) {
@@ -713,8 +715,9 @@
       b.y = Math.round((drag.box.y + delta[1]) * 1000) / 1000;
     }
     try {
-      let placed = drag.tool === 'rotate' ? rotateTo(b.angle) : Assemblies.place(drag.boxes, selected, b, r, true);
-      if (drag.tool === 'move' && !drag.heightModifier && (dx || dy)) placed = Assemblies.stack(placed, selected, r, drag.box);
+      const horizontal = drag.tool === 'move' && !drag.heightModifier && (dx || dy);
+      const placed = drag.tool === 'rotate' ? rotateTo(b.angle)
+        : (horizontal ? Assemblies.move : Assemblies.place)(drag.boxes, selected, b, r, true);
       if (drag.tool === 'rotate' && Math.abs(wrapAngle(placed[selected].angle - b.angle)) > 1e-6) {
         showError('Rotation arrêtée : ce cran ferait sortir un sub de la pièce ou traverser le toit.'); return;
       }
@@ -760,7 +763,8 @@
     if (Math.abs(Math.sin(elevation)) < .02 || document.querySelector('input[name="placement-tool"][value="raise"]').checked) b.z -= vertical;
     else { b.x += s * vertical * Math.sign(elevation); b.y += c * vertical * Math.sign(elevation); }
     try {
-      const placed = Assemblies.place(state.boxes, selected, b, state.room, true);
+      const horizontal = b.x !== state.boxes[selected].x || b.y !== state.boxes[selected].y;
+      const placed = (horizontal ? Assemblies.move : Assemblies.place)(state.boxes, selected, b, state.room, true);
       Acoustics.validate({ ...state, boxes: placed }, formatLength);
       state.boxes = placed; showError(''); fill(); schedule();
     } catch (error) { showError(error.message); }
