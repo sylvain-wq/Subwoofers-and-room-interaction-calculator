@@ -1660,6 +1660,20 @@
         win.Acoustics.calculate = () => fake(false);
         win.Acoustics.calculateVolume = () => fake(true);
         try {
+          const ticks = [...doc.querySelectorAll('.heatmap-scale-tick')];
+          const tickText = () => ticks.map(tick => tick.textContent).join('|');
+          const ramp = doc.querySelector('.heatmap-scale-ramp'), rect = ramp.getBoundingClientRect();
+          const horizontal = rect.width > rect.height;
+          ticks.forEach((tick, i) => {
+            const label = tick.getBoundingClientRect();
+            const center = horizontal ? label.left + label.width / 2 : label.top + label.height / 2;
+            const expected = horizontal ? rect.left + rect.width * i / 4 : rect.top + rect.height * i / 4;
+            assert(near(center, expected, 1), 'graduation non alignée à la couleur ' + i);
+          });
+          assert(tickText() === '0|−7.5|−15|−22.5|−30', 'graduations initiales incorrectes');
+          const gradient = win.getComputedStyle(ramp).backgroundImage;
+          for (const color of ['rgb(235, 61, 56)', 'rgb(237, 207, 86)', 'rgb(88, 189, 173)', 'rgb(78, 168, 225)', 'rgb(203, 233, 255)'])
+            assert(gradient.includes(color), 'couleur de la graduation absente : ' + color);
           assert(el('heatmap-floor').value === '-30' && el('heatmap-floor-legend').textContent === '−30 dB', 'plage par défaut modifiée');
           for (const mode of ['slice', 'volume']) {
             change('heatmap-mode', mode);
@@ -1668,14 +1682,19 @@
             colors = []; input('heatmap-floor', -60);
             assert(el('heatmap-floor-value').textContent === '−60 dB' && el('heatmap-floor-legend').textContent === '−60 dB'
               && colors.includes('#cbe9ff') && colors.includes('#58bdad') && colors.includes('#eb3d38'), 'couleurs ou légende incorrectes à −60 dB : ' + mode);
+            assert(tickText() === '0|−15|−30|−45|−60', 'graduations incorrectes à −60 dB');
             colors = []; input('heatmap-floor', -20);
             assert(el('heatmap-floor-legend').textContent === '−20 dB' && colors.includes('#cbe9ff') && colors.includes('#eb3d38')
               && !colors.includes('#58bdad') && calls === before, 'écrêtage incorrect ou calcul relancé : ' + mode);
+            assert(tickText() === '0|−5|−10|−15|−20', 'graduations incorrectes à −20 dB');
+            input('heatmap-floor', -23);
+            assert(tickText() === '0|−5.75|−11.5|−17.25|−23' && calls === before, 'graduations intermédiaires incorrectes');
             input('heatmap-floor', -30);
           }
           win.I18n.setLanguage('en');
           assert(/Map lower limit/.test(el('heatmap-floor').parentElement.textContent) && /Dips ≤/.test(el('heatmap-floor-legend').parentElement.textContent)
-            && el('heatmap-floor-legend').textContent === '−30 dB', 'réglage ou légende non traduits');
+            && el('heatmap-floor-legend').textContent === '−30 dB' && doc.querySelector('.heatmap-scale').getAttribute('aria-label') === 'Map scale in relative decibels'
+            && doc.querySelector('.heatmap-scale strong').textContent === 'relative dB', 'réglage ou légende non traduits');
           win.I18n.setLanguage('fr');
           assert(/Limite basse de la carte/.test(el('heatmap-floor').parentElement.textContent) && /Creux ≤/.test(el('heatmap-floor-legend').parentElement.textContent), 'retour au français incorrect');
         } finally {

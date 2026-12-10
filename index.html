@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=heatmap-range-v1">
+  <link rel="stylesheet" href="css/style.css?v=heatmap-scale-v1">
 </head>
 <body>
   <header class="header">
@@ -204,6 +204,16 @@
             </div>
             <small>Hauteur et rotation s'appliquent au sub ou à son array. Les murs et le toit limitent les mouvements.</small>
           </div>
+          <div class="heatmap-scale" role="group" aria-label="Échelle de la carte en décibels relatifs">
+            <strong>dB relatifs</strong>
+            <div class="heatmap-scale-ramp">
+              <span class="heatmap-scale-tick" style="--position:0">0</span>
+              <span class="heatmap-scale-tick" style="--position:1">−7.5</span>
+              <span class="heatmap-scale-tick" style="--position:2">−15</span>
+              <span class="heatmap-scale-tick" style="--position:3">−22.5</span>
+              <span class="heatmap-scale-tick" style="--position:4">−30</span>
+            </div>
+          </div>
         </div>
         <div id="sub-height-control" class="sub-height-control" hidden>
           <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
@@ -376,7 +386,7 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=heatmap-range-v1"></script>
+  <script src="js/i18n.js?v=heatmap-scale-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=split-edge-v1"></script>
   <script src="js/assemblies.js?v=16-subwoofers-v1"></script>
@@ -385,7 +395,7 @@
   <script src="js/acoustics.js?v=16-subwoofers-v1"></script>
   <script src="js/editors.js?v=room-plan-orientation-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=heatmap-range-v1"></script>
+  <script src="js/app.js?v=heatmap-scale-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

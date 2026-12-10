@@ -1015,6 +1015,9 @@
     const value = $('heatmap-floor').value.replace('-', '−') + ' dB';
     $('heatmap-floor-value').textContent = value;
     $('heatmap-floor-legend').textContent = value;
+    document.querySelectorAll('.heatmap-scale-tick').forEach((tick, i) => {
+      tick.textContent = String($('heatmap-floor').valueAsNumber * i / 4).replace('-', '−');
+    });
     draw();
   });
   Object.keys(fields).concat(['frequency', 'slice']).forEach(id => $(id).addEventListener('input', commit));

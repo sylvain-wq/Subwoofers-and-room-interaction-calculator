@@ -157,6 +157,8 @@
     "Coupe horizontale": "Horizontal slice",
     "Opacité du volume": "Volume opacity",
     "Limite basse de la carte": "Map lower limit",
+    "Échelle de la carte en décibels relatifs": "Map scale in relative decibels",
+    "dB relatifs": "relative dB",
     "Navigation de la vue": "View navigation",
     "Tourner la vue (maintenir CTRL + souris)": "Orbit view (hold CTRL + mouse)",
     "Déplacez le microphone, puis relâchez pour recalculer la réponse.": "Move the microphone, then release to recalculate the response.",
