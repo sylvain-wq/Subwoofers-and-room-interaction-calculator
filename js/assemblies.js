@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const maxBoxes = 16;
   const clone = value => JSON.parse(JSON.stringify(value));
   const wrap = a => ((a + 180) % 360 + 360) % 360 - 180;
   const members = (boxes, index) => boxes.map((b, i) => i).filter(i => i === index || (boxes[index].arrayId !== undefined && boxes[i].arrayId === boxes[index].arrayId));
@@ -105,7 +106,7 @@
     };
   }
   function duplicate(boxes, index, room) {
-    if (boxes.length >= 8) throw new Error('Le projet est limité à huit subs.');
+    if (boxes.length >= maxBoxes) throw new Error('Le projet est limité à 16 subs.');
     const original = boxes[index], angle = RoomGeometry.angle(original) * Math.PI / 180;
     for (let n = 1; n <= boxes.length + 1; n++) for (const [x, y] of [[original.w * n, 0], [0, original.d * n], [-original.w * n, 0], [0, -original.d * n]]) {
       const next = clone(original); delete next.arrayId; next.locked = false;
@@ -314,5 +315,5 @@
       return at(Math.min(gap, low));
     } };
   }
-  root.Assemblies = { members, locked, contact, collides, transform, place, move, rotation, duplicate, attach, detach, heights, relocate, stack, spacing };
+  root.Assemblies = { maxBoxes, members, locked, contact, collides, transform, place, move, rotation, duplicate, attach, detach, heights, relocate, stack, spacing };
 })(globalThis);

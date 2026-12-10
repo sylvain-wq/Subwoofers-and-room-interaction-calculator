@@ -261,7 +261,7 @@
     $('response-summary').textContent = !box ? '' : response ? response.points.length + ' point(s) · ' + response.filters.length + ' filtre(s) PEQ' + (response.eqEnabled ? '' : ' (désactivés)') : 'Ancien projet : réponse scellée conservée.';
     for (const id of ['remove', 'draw-box', 'edit-response']) $(id).disabled = !box;
     drawResponsePreview();
-    $('add').disabled = state.boxes.length === 8;
+    $('add').disabled = state.boxes.length >= Assemblies.maxBoxes;
     fillSceneList();
     updatePlacement();
   }
@@ -293,7 +293,7 @@
     $('sub-height').value = b ? b.z : 0;
     $('sub-height-value').textContent = b ? formatLength(b.z, 'box-z') : '';
     for (const id of ['box-x', 'box-y', 'box-z', 'box-angle']) $(id).disabled = locked;
-    $('duplicate-sub').disabled = state.boxes.length >= 8;
+    $('duplicate-sub').disabled = state.boxes.length >= Assemblies.maxBoxes;
     $('detach-array').disabled = Assemblies.members(state.boxes, selected).length < 2;
     const grouped = b && Assemblies.members(state.boxes, selected).length > 1;
     $('rotate-array').hidden = !grouped; $('rotate-array').disabled = locked || !grouped;
@@ -1045,7 +1045,7 @@
     selected = next; sceneSelected = true; emitterSelected = 0; fill(); draw();
   });
   $('add').addEventListener('click', () => {
-    if (!commit() || state.boxes.length >= 8) return;
+    if (!commit() || state.boxes.length >= Assemblies.maxBoxes) return;
     openSettings('sub', true);
   });
   function removeSelected(deselect = false) {

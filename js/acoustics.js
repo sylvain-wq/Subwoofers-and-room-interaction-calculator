@@ -30,7 +30,7 @@
       length(m.x, 0, 15, 'Microphone, X', 'mic-x'); length(m.y, 0, 15, 'Microphone, Y', 'mic-y'); length(m.z, 0, 8, 'Microphone, hauteur', 'mic-z');
       if (m.enabled && !RoomShape.inside(RoomShape.normalize(r), m.x, m.y, m.z)) throw new Error('Microphone : le point de mesure doit rester dans le contour de la pièce et sous le toit.');
     }
-    if (s.boxes.length > 8) throw new Error('Le projet peut contenir de 0 à 8 caissons.');
+    if (s.boxes.length > Assemblies.maxBoxes) throw new Error('Le projet peut contenir de 0 à 16 caissons.');
     s.boxes.forEach((b, i) => {
       const name = 'S' + (i + 1);
       if (!b || !b.driver) throw new Error(name + ' : données manquantes.');

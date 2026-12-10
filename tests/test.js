@@ -112,6 +112,19 @@
       assert(rejected, 'fréquence invalide acceptée : ' + f);
     }
   });
+  test('limite des caissons : 16 acceptés, duplication et 17 rejetés', () => {
+    const s = rigidScene(), base = s.boxes[0];
+    s.room = RoomShape.normalize({ x: 5, y: 5, z: 2.4, q: 20 });
+    s.boxes = Array.from({ length: 15 }, (_, i) => ({ ...JSON.parse(JSON.stringify(base)), x: .25 + i % 5 * .8, y: .25 + Math.floor(i / 5) * .8 }));
+    s.boxes = Assemblies.duplicate(s.boxes, 0, s.room);
+    assert(s.boxes.length === 16, 'seizième caisson non dupliqué');
+    Acoustics.validate(s);
+    let duplicateError = false, validationError = false;
+    try { Assemblies.duplicate(s.boxes, 0, s.room); } catch (e) { duplicateError = /16 subs/.test(e.message); }
+    s.boxes.push(JSON.parse(JSON.stringify(s.boxes[0])));
+    try { Acoustics.validate(s); } catch (e) { validationError = /0 à 16/.test(e.message); }
+    assert(duplicateError && validationError, 'dix-septième caisson accepté');
+  });
   test('modes : résonance axiale à 200 Hz incluse dans le calcul', () => {
     const s = scene(), point = { x: 1.715, y: 0, z: .25 };
     s.room = { x: 3.43, y: 2.17, z: 1.93, q: 100 }; s.frequency = 200;
@@ -1996,6 +2009,31 @@
       test('interface : export en mètres sans perte de précision', () => {
         assert(saved && saved.version === 2 && saved.room.x === 4 && saved.boxes[0].emitters[0].x === imported.boxes[0].driver.x, 'valeurs du fichier modifiées');
       });
+      await testAsync('interface : importer, dupliquer et créer jusqu’à 16 subs', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), box = JSON.parse(JSON.stringify(backup.boxes[0]));
+        configured.room = RoomShape.normalize({ x: 5, y: 5, z: 2.6, q: 20 });
+        configured.boxes = Array.from({ length: 15 }, (_, i) => ({ ...JSON.parse(JSON.stringify(box)), x: .25 + i % 5 * .8, y: .25 + Math.floor(i / 5) * .8, z: 0, angle: 0 }));
+        configured.microphone.enabled = false;
+        try {
+          await upload(JSON.stringify(configured));
+          assert(el('sub-list').children.length === 15 && !el('add').disabled && !el('duplicate-sub').disabled, '15 caissons refusés ou boutons bloqués');
+          el('duplicate-sub').click();
+          assert(el('sub-list').children.length === 16 && el('add').disabled && el('duplicate-sub').disabled, 'duplication ou limite à 16 incorrecte');
+          const sixteen = await savedProject();
+          await upload(JSON.stringify(sixteen));
+          assert(el('sub-list').children.length === 16 && el('add').disabled, '16 caissons perdus à l’import');
+          const seventeen = { ...sixteen, boxes: [...sixteen.boxes, sixteen.boxes[0]] };
+          await upload(JSON.stringify(seventeen));
+          assert(!el('error').hidden && /0 à 16/.test(el('error').textContent) && el('sub-list').children.length === 16, 'import de 17 caissons non rejeté');
+          el('remove').click();
+          assert(el('sub-list').children.length === 15 && !el('add').disabled && !el('duplicate-sub').disabled, 'boutons non réactivés');
+          el('add').click(); el('sub-apply').click();
+          assert(el('sub-list').children.length === 16 && el('add').disabled, 'création du seizième caisson impossible');
+        } finally {
+          if (el('sub-dialog').open) el('sub-cancel').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
       await testAsync('micro : balayage 15–200 Hz, référence unique et annulation', async () => {
         const s = rigidScene(), point = { x: .6, y: .8, z: .7 };
         s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
@@ -2125,6 +2163,14 @@
           changeUnit('in'); assert(el('mic-x').value.split('.')[1].length <= 2, 'trop de décimales en pouces');
           assert(JSON.stringify((await savedProject()).microphone) === JSON.stringify(configured.microphone), 'affichage arrondi altérant le JSON');
         } finally { await upload(JSON.stringify(backup)); }
+      });
+      await testAsync('acoustique numérique : carte et mesure avec 16 caissons', async () => {
+        const s = rigidScene(), box = s.boxes[0];
+        s.room = RoomShape.normalize({ x: 4, y: 4, z: 2.4, q: 20 }); s.slice = 1.2;
+        s.boxes = Array.from({ length: 16 }, (_, i) => ({ ...JSON.parse(JSON.stringify(box)), x: .3 + i % 4 * .8, y: .3 + Math.floor(i / 4) * .8 }));
+        const map = await Acoustics.calculate(s), point = await Acoustics.pressure(s, { x: 3.6, y: 3.6, z: 1.2 });
+        assert(map.values.some(Number.isFinite) && map.residual <= 1e-7 && Number.isFinite(point.re) && Number.isFinite(point.im)
+          && Math.hypot(point.re, point.im) > 0, 'carte ou mesure à 16 caissons invalide');
       });
       await testAsync('coffrets rigides : bande complète, masque intérieur et symétrie à Q élevé', async () => {
         const s = rigidScene(); s.room.q = 100; s.slice = .25;
