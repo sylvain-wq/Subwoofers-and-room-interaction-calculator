@@ -1,6 +1,7 @@
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
+  const band = Acoustics.frequencyRange, measurementCount = (band.max - band.min) / band.step + 1;
   const canvas = $('scene'), ctx = canvas.getContext('2d');
   const defaultBox = () => ({ w: .5, d: .5, h: .5, x: .3, y: .2, z: 0, angle: 0,
     emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }],
@@ -362,14 +363,14 @@
     };
   }
   function drawMicrophoneCurve() {
-    const plot = $('mic-plot'), g = plot.getContext('2d'), x = f => 65 + Math.log(f / 15) / Math.log(100 / 15) * 905;
+    const plot = $('mic-plot'), g = plot.getContext('2d'), x = f => 65 + Math.log(f / band.min) / Math.log(band.max / band.min) * 905;
     const y = db => 25 - Math.max(-60, db) / 60 * 210;
     g.clearRect(0, 0, plot.width, plot.height); g.font = '14px Arial';
     for (let db = -60; db <= 0; db += 10) {
       g.strokeStyle = '#303930'; g.beginPath(); g.moveTo(65, y(db)); g.lineTo(970, y(db)); g.stroke();
       g.fillStyle = '#a7ada5'; g.fillText(db + ' dB', 8, y(db) + 5);
     }
-    for (const f of [15, 20, 30, 40, 50, 60, 80, 100]) {
+    for (const f of [15, 20, 30, 40, 60, 80, 100, 150, 200]) {
       g.strokeStyle = '#263026'; g.beginPath(); g.moveTo(x(f), 25); g.lineTo(x(f), 235); g.stroke();
       g.fillStyle = '#a7ada5'; g.fillText(f + ' Hz', x(f) - 16, 260);
     }
@@ -390,7 +391,8 @@
     measuredCurve = null; $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
     if (!state.microphone.enabled) { $('mic-status').textContent = 'Microphone désactivé.'; return; }
     if (!state.boxes.length) { $('mic-status').textContent = 'Ajoutez un subwoofer pour mesurer une réponse.'; return; }
-    $('mic-status').textContent = 'Mesure en cours : 0 / 86 fréquences…';
+    $('mic-status').textContent = 'Mesure en cours : 0 / ' + measurementCount + ' fréquences…';
+    $('mic-progress').max = measurementCount;
     $('mic-progress').hidden = false;
     const snapshot = clone(state), cancelled = () => request !== measurementRequest;
     measurementTimer = setTimeout(async () => {
@@ -403,7 +405,7 @@
         });
         if (cancelled()) return;
         measuredCurve = curve;
-        $('mic-status').textContent = '86 points · pas 1 Hz · maximum de la courbe = 0 dB · ' + (RoomShape.irregular(snapshot.room) ? 'volumes finis 3D' : 'modèle modal');
+        $('mic-status').textContent = curve.length + ' points · pas 1 Hz · maximum de la courbe = 0 dB · ' + (RoomShape.irregular(snapshot.room) ? 'volumes finis 3D' : 'modèle modal');
       } catch (error) {
         if (cancelled()) return;
         $('mic-progress').hidden = true; $('mic-progress').value = 0;

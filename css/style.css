@@ -123,7 +123,7 @@ small { display: block; font-size: .78rem; }
 .frequency-slider { min-width: 0; padding-top: 10px; }
 .frequency-slider input { display: block; margin: 0; }
 .frequency-scale { position: relative; height: 28px; margin: 0 8px; color: var(--muted); font-size: .75rem; }
-.frequency-scale span { position: absolute; top: 8px; left: calc((var(--frequency) - 15) * 100% / 85); transform: translateX(-50%); }
+.frequency-scale span { position: absolute; top: 8px; left: calc((var(--frequency) - 15) * 100% / 185); transform: translateX(-50%); }
 .frequency-scale span::before { content: ''; position: absolute; bottom: 100%; left: 50%; height: 6px; border-left: 1px solid #879187; }
 .heatmap-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 15px; align-items: center; }
 .heatmap-controls label { min-width: 0; }

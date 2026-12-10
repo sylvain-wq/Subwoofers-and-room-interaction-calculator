@@ -68,7 +68,7 @@
     const r = RoomShape.normalize(room);
     const narrow = r.shape === 'l' ? Math.min(r.x - r.notchX, r.y - r.notchY) / 3 : r.shape === 'polygon'
       ? Math.min(...r.vertices.map((p, i) => { const q = r.vertices[(i + 1) % r.vertices.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]); })) / 3 : .35;
-    const step = Math.min(.35, narrow);
+    const step = Math.min(.35, narrow, 343 / (6 * Acoustics.frequencyRange.max));
     let nx = Math.max(8, Math.ceil(r.x / step)), ny = Math.max(8, Math.ceil(r.y / step)), nz = Math.max(6, Math.ceil(r.z / step));
     const reduction = Math.max(1, Math.cbrt(nx * ny * nz / 7000));
     nx = Math.max(8, Math.floor(nx / reduction)); ny = Math.max(8, Math.floor(ny / reduction)); nz = Math.max(6, Math.floor(nz / reduction));

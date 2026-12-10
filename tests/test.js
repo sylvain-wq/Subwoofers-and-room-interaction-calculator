@@ -26,11 +26,20 @@
   });
   test('fréquences limites et validation', () => {
     const s = scene();
-    for (const f of [15, 100]) { s.frequency = f; Acoustics.validate(s); assert(Acoustics.calculate(s).values.length === 768, 'grille incorrecte'); }
-    for (const f of [14, 101, 50.5]) {
+    for (const f of [15, 100, 200]) { s.frequency = f; Acoustics.validate(s); assert(Acoustics.calculate(s).values.length === 768, 'grille incorrecte'); }
+    for (const f of [14, 201, 199.5]) {
       s.frequency = f; let rejected = false; try { Acoustics.validate(s); } catch (_) { rejected = true; }
       assert(rejected, 'fréquence invalide acceptée : ' + f);
     }
+  });
+  test('modes : résonance axiale à 200 Hz incluse dans le calcul', () => {
+    const s = scene(), point = { x: 1.715, y: 0, z: .25 };
+    s.room = { x: 3.43, y: 2.17, z: 1.93, q: 100 }; s.frequency = 200;
+    s.boxes[0].x = 0; s.boxes[0].driver.response = SubResponse.flat();
+    const resonant = Acoustics.pressure(s, point);
+    s.room.q = 2;
+    const damped = Acoustics.pressure(s, point);
+    assert(Math.hypot(resonant.re, resonant.im) > 5 * Math.hypot(damped.re, damped.im), 'mode axial (4,0,0) à 200 Hz absent');
   });
   test('pièce vide : projet valide, aucune carte acoustique inventée', () => {
     const s = scene(); s.boxes = [];
@@ -95,7 +104,7 @@
   });
   test('réponse plate par défaut : gain, retard et polarité restent appliqués', () => {
     const d = scene().boxes[0].driver; d.response = SubResponse.flat();
-    for (const f of [15, 35, 100]) {
+    for (const f of [15, 35, 100, 200]) {
       const h = Acoustics.response(d, f);
       assert(near(h[0], 1, 1e-12) && near(h[1], 0, 1e-12), 'base non plate');
     }
@@ -164,7 +173,7 @@
   });
   test('volume : limites de fréquence et symétrie spatiale', () => {
     const s = scene();
-    for (const frequency of [15, 100]) {
+    for (const frequency of [15, 100, 200]) {
       s.frequency = frequency; const map = Acoustics.calculateVolume(s);
       assert(map.values.every(v => Number.isFinite(v) && v >= -30 && v <= 0), 'niveau volumique invalide');
       for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++)
@@ -196,7 +205,7 @@
     assert(rejected, 'source hors face acceptée');
   });
   test('calcul aux dimensions maximales de pièce', () => {
-    const s = scene(); s.room.x = 15; s.room.y = 15; s.room.z = 8; s.frequency = 100;
+    const s = scene(); s.room.x = 15; s.room.y = 15; s.room.z = 8; s.frequency = 200;
     const map = Acoustics.calculateVolume(s);
     assert(map.modes > 0 && map.values.every(Number.isFinite), 'résultat incomplet ou non fini');
   });
@@ -866,6 +875,10 @@
       input('driver-fc', 0); assert(!el('error').hidden, 'erreur non affichée');
       input('driver-fc', 45); assert(el('error').hidden, 'erreur non effacée');
       input('frequency', 100); assert(el('frequency-value').textContent === '100 Hz', 'fréquence 100 Hz');
+      input('frequency', 200);
+      assert(el('frequency-value').textContent === '200 Hz' && el('error').hidden, 'fréquence 200 Hz inaccessible');
+      const scale = doc.querySelector('.frequency-scale'), lastTick = scale.lastElementChild.getBoundingClientRect();
+      assert(near(lastTick.left + lastTick.width / 2, scale.getBoundingClientRect().right, 1), 'graduation 200 Hz hors curseur');
       el('remove').click(); assert(el('box-select').options.length === 1, 'suppression');
     });
     test('interface : déplacement horizontal à la souris en pouces', () => {
@@ -1556,13 +1569,16 @@
       test('interface : export en mètres sans perte de précision', () => {
         assert(saved && saved.version === 2 && saved.room.x === 4 && saved.boxes[0].emitters[0].x === imported.boxes[0].driver.x, 'valeurs du fichier modifiées');
       });
-      await testAsync('micro : balayage 15–100 Hz, référence unique et annulation', async () => {
+      await testAsync('micro : balayage 15–200 Hz, référence unique et annulation', async () => {
         const s = scene(), point = { x: .6, y: .8, z: .7 };
-        const curve = await Acoustics.measureResponse(s, point);
-        assert(curve.length === 86 && curve[0].frequency === 15 && curve[85].frequency === 100, 'bande ou pas incorrect');
+        const progress = [], curve = await Acoustics.measureResponse(s, point, () => false, (done, total) => progress.push([done, total]));
+        assert(curve.length === 186 && curve.every((p, i) => p.frequency === 15 + i), 'bande ou pas incorrect');
+        assert(progress.length === 186 && progress.every(([done, total], i) => done === i + 1 && total === 186), 'progression du balayage incorrecte');
         assert(curve.every(p => Number.isFinite(p.db)) && Math.max(...curve.map(p => p.db)) === 0, 'référence ou valeurs invalides');
         const a = Acoustics.pressure({ ...s, frequency: 30 }, point), b = Acoustics.pressure({ ...s, frequency: 60 }, point);
         assert(near(curve[15].db - curve[45].db, 20 * Math.log10(Math.hypot(a.re, a.im) / Math.hypot(b.re, b.im)), 1e-8), 'normalisation indépendante par fréquence');
+        const upper = Acoustics.pressure({ ...s, frequency: 200 }, point);
+        assert(near(curve[185].db - curve[45].db, 20 * Math.log10(Math.hypot(upper.re, upper.im) / Math.hypot(b.re, b.im)), 1e-8), '200 Hz absent du calcul de pression');
         const moved = await Acoustics.measureResponse(s, { ...point, x: 2, z: 1.8 });
         assert(curve.some((p, i) => Math.abs(p.db - moved[i].db) > 1), 'position ou hauteur du micro sans effet');
         let count = 0, aborted = false;
@@ -1575,15 +1591,15 @@
         assert(!el('mic-enabled').checked && el('mic-response').hidden && el('mic-controls').hidden && el('mic-power-state').textContent === 'Off', 'ancien projet activant le micro ou affichant ses réglages');
         const finished = new Promise((resolve, reject) => {
           const observer = new win.MutationObserver(() => {
-            if (/^86 points|Mesure impossible/.test(el('mic-status').textContent)) { observer.disconnect(); clearTimeout(timeout); resolve(el('mic-status').textContent); }
+            if (/^186 points|Mesure impossible/.test(el('mic-status').textContent)) { observer.disconnect(); clearTimeout(timeout); resolve(el('mic-status').textContent); }
           });
           const timeout = setTimeout(() => { observer.disconnect(); reject(new Error('Mesure micro non terminée.')); }, 20000);
           observer.observe(el('mic-status'), { childList: true });
         });
         el('mic-enabled').checked = true; el('mic-enabled').dispatchEvent(new win.Event('change', { bubbles: true }));
         const status = await finished;
-        assert(/^86 points/.test(status) && !el('mic-response').hidden && !el('mic-controls').hidden && el('mic-power-state').textContent === 'On', status);
-        assert(!el('mic-progress').hidden && el('mic-progress').value === 86 && el('mic-progress').max === 86, 'barre non terminée');
+        assert(/^186 points/.test(status) && !el('mic-response').hidden && !el('mic-controls').hidden && el('mic-power-state').textContent === 'On', status);
+        assert(!el('mic-progress').hidden && el('mic-progress').value === 186 && el('mic-progress').max === 186, 'barre non terminée');
         const stageBounds = doc.querySelector('.viewer-stage').getBoundingClientRect(), responseBounds = el('mic-response').getBoundingClientRect();
         assert(responseBounds.top >= stageBounds.bottom && responseBounds.bottom <= el('selection-status').getBoundingClientRect().top, 'courbe micro non placée entre la vue et les textes explicatifs');
         input('mic-height', 1.5);
@@ -1627,7 +1643,7 @@
         s.boxes[0].x = .2; s.boxes[0].y = .2;
         const map = await Acoustics.calculateVolume(s), prepared = NumericalAcoustics.prepare(s), point = { x: .7, y: .8, z: 1 };
         assert(map.values.some(v => v === null) && map.values.filter(v => v !== null).every(Number.isFinite) && map.residual <= 1e-5, 'polygone non résolu ou extérieur inclus');
-        for (const frequency of [49, 50, 51, 100]) {
+        for (const frequency of [49, 50, 51, 100, 200]) {
           const warm = await prepared(frequency, point), cold = await Acoustics.pressure({ ...s, frequency }, point);
           assert(warm.residual <= 1e-5 && Math.abs(20 * Math.log10(Math.hypot(warm.re, warm.im) / Math.hypot(cold.re, cold.im))) < .02, 'réutilisation modifiant la précision');
         }
@@ -1637,7 +1653,7 @@
         s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20, shape: 'l', notchX: .6, notchY: .6, roof: 'gable', eaveZ: 1.2 });
         s.boxes[0].x = .2; s.boxes[0].y = .2;
         const curve = await Acoustics.measureResponse(s, { x: .9, y: .9, z: 1.1 });
-        assert(curve.length === 86 && curve.every(p => Number.isFinite(p.db)) && Math.max(...curve.map(p => p.db)) === 0, 'balayage irrégulier incomplet ou invalide');
+        assert(curve.length === 186 && curve.every((p, i) => p.frequency === 15 + i && Number.isFinite(p.db)) && Math.max(...curve.map(p => p.db)) === 0, 'balayage irrégulier incomplet ou invalide');
       });
       await testAsync('acoustique numérique : L et toit, résidu, masque et annulation', async () => {
         const s = scene(); s.room = RoomShape.normalize({ ...s.room, shape: 'l', notchX: 2, notchY: 2, roof: 'gable', eaveZ: 1.8 });
@@ -1661,13 +1677,14 @@
       });
       await testAsync('acoustique numérique : symétrie du toit et fréquences limites', async () => {
         const s = scene(); s.room = RoomShape.normalize({ ...s.room, roof: 'gable', eaveZ: 1.8 });
-        for (const frequency of [15, 100]) {
-          s.frequency = frequency; s.room.q = frequency === 100 ? 100 : 20; const map = await Acoustics.calculateVolume(s);
+        for (const frequency of [15, 100, 200]) {
+          s.frequency = frequency; s.room.q = frequency >= 100 ? 100 : 20; const map = await Acoustics.calculateVolume(s);
           for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
             const a = map.values[(k * map.ny + j) * map.nx + i], b = map.values[(k * map.ny + j) * map.nx + map.nx - 1 - i];
             assert(a === null ? b === null : b !== null && near(a, b, 2e-3), 'symétrie latérale perdue sous le toit');
           }
           assert(map.residual <= 1e-5, 'convergence insuffisante à ' + frequency + ' Hz');
+          assert(Math.max(...map.spacing) <= 343 / (6 * 200), 'maillage insuffisant pour 200 Hz malgré le budget disponible');
         }
       });
       await upload('{');

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=room-editor-v2">
+  <link rel="stylesheet" href="css/style.css?v=frequency-200-v1">
 </head>
 <body>
   <header class="header">
@@ -155,17 +155,17 @@
       </section>
     </aside>
     <section class="panel viewer">
-      <div class="viewer-heading"><div><div class="eyebrow">Visualisation interactive</div><h2>Pièce &amp; carte sonore</h2></div><span class="badge">3D · 15–100 Hz</span></div>
+      <div class="viewer-heading"><div><div class="eyebrow">Visualisation interactive</div><h2>Pièce &amp; carte sonore</h2></div><span class="badge">3D · 15–200 Hz</span></div>
       <div class="frequency">
         <label for="frequency">Fréquence <output id="frequency-value"></output></label>
         <div class="frequency-slider">
-          <input id="frequency" type="range" min="15" max="100" step="1">
+          <input id="frequency" type="range" min="15" max="200" step="1">
           <div class="frequency-scale" aria-hidden="true">
-            <span style="--frequency:15">15</span><span style="--frequency:20">20</span>
-            <span style="--frequency:30">30</span><span style="--frequency:40">40</span>
-            <span style="--frequency:50">50</span><span style="--frequency:60">60</span>
-            <span style="--frequency:70">70</span><span style="--frequency:80">80</span>
-            <span style="--frequency:90">90</span><span style="--frequency:100">100</span>
+            <span style="--frequency:15">15</span><span style="--frequency:40">40</span>
+            <span style="--frequency:60">60</span><span style="--frequency:80">80</span>
+            <span style="--frequency:100">100</span><span style="--frequency:120">120</span>
+            <span style="--frequency:140">140</span><span style="--frequency:160">160</span>
+            <span style="--frequency:180">180</span><span style="--frequency:200">200</span>
           </div>
         </div>
         <label id="slice-control" hidden>Hauteur de la coupe Z<input id="slice" type="number" min="0" step="0.05"></label>
@@ -233,9 +233,9 @@
         </div>
       </div>
       <section id="mic-response" class="mic-response" aria-labelledby="mic-response-title" hidden>
-        <h3 id="mic-response-title">Réponse au microphone · 15–100 Hz</h3>
+        <h3 id="mic-response-title">Réponse au microphone · 15–200 Hz</h3>
         <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
-        <progress id="mic-progress" value="0" max="86" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
+        <progress id="mic-progress" value="0" max="186" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
         <p id="mic-status" class="status" role="status" aria-live="polite"></p>
         <small>Pression omnidirectionnelle au point de la capsule, somme de tous les subs. Référence unique : maximum de cette courbe = 0 dB (pas de SPL absolu). Pas de 1 Hz, sans lissage ; affichage limité à −60 dB. En pièce en L, à contour libre ou à toit incliné, le balayage numérique peut être long ; déplacer le micro ou le désactiver annule la mesure en cours.</small>
       </section>
@@ -250,7 +250,7 @@
       <p id="calculation-status" class="status" role="status" aria-live="polite"></p>
       <details>
         <summary>Hypothèses et limites du modèle</summary>
-        <p>Pièce rectangulaire à plafond plat : somme des modes à parois rigides jusqu'à 160 Hz, avec amortissement Q. Pièce en L, contour libre et/ou toit à deux pans : résolution numérique 3D de Helmholtz sur une grille de volumes finis, avec parois rigides en escalier et pertes uniformes Q. La résolution, le nombre de cellules et le résidu sont affichés ; un petit résidu ne garantit pas la précision du maillage. Le calcul reste expérimental et qualitatif.</p>
+        <p>Pièce rectangulaire à plafond plat : somme des modes à parois rigides jusqu'à 320 Hz, avec amortissement Q. Pièce en L, contour libre et/ou toit à deux pans : résolution numérique 3D de Helmholtz sur une grille de volumes finis, avec parois rigides en escalier et pertes uniformes Q. La résolution, le nombre de cellules et le résidu sont affichés ; un petit résidu ne garantit pas la précision du maillage. Le calcul reste expérimental et qualitatif.</p>
         <p>Chaque haut-parleur est un disque émissif cohérent, échantillonné en sept sources omnidirectionnelles. À vitesse de membrane identique, la contribution est proportionnelle à sa surface nominale. La réponse est plate par défaut ; courbe personnalisée ou caisson clos et PEQ sont configurables. Courbe, gain, retard et polarité sont communs au caisson. Le CSV fournit l'amplitude seulement (phase supposée nulle), les PEQ incluent leur phase. Les dimensions ne calculent pas la réponse.</p>
         <p>Les parois réelles, ouvertures, mobilier, absorption dépendante de la fréquence, diffraction et obstacles — y compris les caissons et leurs éventuels chevauchements — ne sont pas modélisés. Les sources proches d'une paroi et les valeurs proches des sources sont particulièrement approximatives.</p>
         <p>Rectangle à plafond plat : volume 20 × 16 × 12, coupe 32 × 24. Formes irrégulières : grille adaptée aux dimensions, limitée en taille pour le navigateur ; l'extérieur du contour et du toit est exclu. Les murs obliques et les pentes sont approximés par des marches dans le calcul. Les branches trop fines peuvent ne pas être résolues. Une seule normalisation par volume ou coupe ; les cellules semi-transparentes mélangent leurs couleurs à l'écran, sans valeur acoustique de cette superposition.</p>
@@ -309,7 +309,7 @@
       <label class="check"><input id="response-eq" type="checkbox" checked> Activer les filtres PEQ</label>
     </div>
     <canvas id="response-plot" width="900" height="360" aria-label="Courbe de réponse : glisser les points ou les filtres pour modifier fréquence et niveau"></canvas>
-    <p class="canvas-help">10–200 Hz, axe logarithmique. Gris : base ; blanc : base + PEQ, hors gain global. La simulation utilise 15–100 Hz. Cliquez un repère puis glissez-le ; les valeurs exactes restent éditables ci-dessous.</p>
+    <p class="canvas-help">10–200 Hz, axe logarithmique. Gris : base ; blanc : base + PEQ, hors gain global. La simulation utilise 15–200 Hz. Cliquez un repère puis glissez-le ; les valeurs exactes restent éditables ci-dessous.</p>
     <fieldset class="placement-tools">
       <legend>Repères à déplacer sur le graphique</legend>
       <label><input type="radio" name="response-layer" value="points" checked> Points de la courbe</label>
@@ -351,16 +351,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=room-editor-v2"></script>
+  <script src="js/i18n.js?v=frequency-200-v1"></script>
   <script src="js/geometry.js"></script>
   <script src="js/room-shapes.js?v=room-editor-v2"></script>
   <script src="js/assemblies.js?v=wall-placement-v1"></script>
   <script src="js/response.js"></script>
-  <script src="js/numerical-acoustics.js?v=room-editor-v2"></script>
-  <script src="js/acoustics.js?v=room-editor-v2"></script>
+  <script src="js/numerical-acoustics.js?v=frequency-200-v1"></script>
+  <script src="js/acoustics.js?v=frequency-200-v1"></script>
   <script src="js/editors.js?v=room-editor-v2"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=wall-placement-v1"></script>
+  <script src="js/app.js?v=frequency-200-v1"></script>
   <script src="js/mouse.js"></script>
   <script src="js/ambient.js"></script>
 </body>
