@@ -1,12 +1,6 @@
 (function (root) {
   'use strict';
-  const SPEED = 343;
   const frequencyRange = Object.freeze({ min: 15, max: 200, step: 1 });
-  // Preserve the truncation margin above the highest simulated frequency.
-  const CUTOFF = 1.6 * frequencyRange.max;
-  const NX = 32;
-  const NY = 24;
-  const usesNumerical = s => s.cabinetObstacles !== false || RoomShape.irregular(s.room);
 
   function validate(s, formatLength) {
     function number(value, min, max, name) {
@@ -19,7 +13,6 @@
       }
     }
     if (!s || typeof s !== 'object' || !s.room || !Array.isArray(s.boxes)) throw new Error('Format de projet invalide.');
-    if (s.cabinetObstacles !== undefined && typeof s.cabinetObstacles !== 'boolean') throw new Error('Modèle des coffrets : option invalide.');
     const r = s.room;
     length(r.x, 2, 15, 'Largeur de pièce', 'room-x'); length(r.y, 2, 15, 'Profondeur de pièce', 'room-y');
     length(r.z, 1.8, 8, 'Hauteur de pièce', 'room-z'); number(r.q, 2, 100, 'Q modal');
@@ -55,6 +48,8 @@
         if (!e || !RoomGeometry.faces.includes(e.face)) throw new Error(label + ' : face invalide.');
         number(e.diameter, 2, 30, label + ', diamètre (pouces)');
         if (!Number.isInteger(e.diameter)) throw new Error(label + ' : choisissez un diamètre entier de 2 à 30 pouces.');
+        if (e.sd !== undefined && (typeof e.sd !== 'number' || !Number.isFinite(e.sd) || e.sd <= 0 || e.sd > Math.PI * (e.diameter * .0254 / 2) ** 2 * 10000))
+          throw new Error(label + ' : Sd doit être positif et ne pas dépasser la surface du diamètre nominal.');
         const [width, height] = RoomGeometry.faceSize(b, e.face), radius = e.diameter * .0254 / 2;
         length(e.x, radius, width - radius, label + ', centre horizontal', 'driver-x');
         length(e.z, radius, height - radius, label + ', centre vertical', 'driver-z');
@@ -78,83 +73,36 @@
     return [re * Math.cos(phase) - im * Math.sin(phase), re * Math.sin(phase) + im * Math.cos(phase)];
   }
 
-  function calculateGrid(s, nx, ny, heights, point) {
-    const room = s.room, f = s.frequency, k = 2 * Math.PI * f / SPEED;
-    const limit = 2 * Math.PI * CUTOFF / SPEED;
-    const fields = Array.from({ length: nx * ny * heights.length }, () => [0, 0]);
-    const sources = s.boxes.flatMap(box => {
-      const h = response(box.driver, f);
-      return RoomGeometry.sourceSamples(box).map(sample => ({
-        x: sample.point[0], y: sample.point[1], z: sample.point[2], h: h.map(value => value * sample.weight)
-      }));
-    });
-    let modes = 0;
-    for (let x = 0; x <= Math.floor(limit * room.x / Math.PI); x++) {
-      for (let y = 0; y <= Math.floor(limit * room.y / Math.PI); y++) {
-        for (let z = 0; z <= Math.floor(limit * room.z / Math.PI); z++) {
-          const kx = Math.PI * x / room.x, ky = Math.PI * y / room.y, kz = Math.PI * z / room.z;
-          const k2 = kx * kx + ky * ky + kz * kz;
-          if (k2 > limit * limit) continue;
-          modes++;
-          const norm = (x ? 2 : 1) * (y ? 2 : 1) * (z ? 2 : 1) / (room.x * room.y * room.z);
-          const a = k2 - k * k, b = k * k / room.q, den = a * a + b * b;
-          let sr = 0, si = 0;
-          for (const source of sources) {
-            const factor = Math.cos(kx * source.x) * Math.cos(ky * source.y) * Math.cos(kz * source.z);
-            sr += source.h[0] * factor; si += source.h[1] * factor;
-          }
-          const factor = norm / den;
-          const re = (sr * a + si * b) * factor, im = (si * a - sr * b) * factor;
-          const xs = Array.from({ length: nx }, (_, i) => Math.cos(kx * (point ? point.x : (i + .5) * room.x / nx)));
-          const ys = Array.from({ length: ny }, (_, i) => Math.cos(ky * (point ? point.y : (i + .5) * room.y / ny)));
-          for (let layer = 0; layer < heights.length; layer++) {
-            const zs = Math.cos(kz * heights[layer]);
-            for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-              const v = xs[i] * ys[j] * zs, field = fields[(layer * ny + j) * nx + i];
-              field[0] += re * v; field[1] += im * v;
-            }
-          }
-        }
-      }
-    }
-    if (point) return { re: fields[0][0], im: fields[0][1] };
-    const power = fields.map(v => v[0] * v[0] + v[1] * v[1]);
-    const max = Math.max(...power);
-    if (!Number.isFinite(max) || max < 1e-30) throw new Error('Champ nul ou indéterminé : vérifiez les niveaux et les polarités des sources.');
-    return { values: power.map(v => Math.max(-30, 10 * Math.log10(Math.max(v / max, 1e-30)))), nx, ny, nz: heights.length, heights, modes };
-  }
   function calculate(s, cancelled) {
     validate(s);
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
-    if (usesNumerical(s)) return NumericalAcoustics.calculate(s, false, cancelled);
-    return calculateGrid(s, NX, NY, [s.slice]);
+    return NumericalAcoustics.calculate(s, false, cancelled);
   }
   function calculateVolume(s, cancelled) {
     validate(s);
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
-    if (usesNumerical(s)) return NumericalAcoustics.calculate(s, true, cancelled);
-    return calculateGrid(s, 20, 16, Array.from({ length: 12 }, (_, i) => (i + .5) * s.room.z / 12));
+    return NumericalAcoustics.calculate(s, true, cancelled);
   }
   function validateMeasurement(s, point, cancelled) {
     validate(s);
     if (!point || !['x', 'y', 'z'].every(key => typeof point[key] === 'number' && Number.isFinite(point[key]))
       || !RoomShape.inside(RoomShape.normalize(s.room), point.x, point.y, point.z)) throw new Error('Microphone : position de mesure hors de la pièce.');
-    if (s.cabinetObstacles !== false && s.boxes.some(box => RoomGeometry.containsPoint(box, [point.x, point.y, point.z], 1e-9)))
+    if (s.boxes.some(box => RoomGeometry.containsPoint(box, [point.x, point.y, point.z], 1e-9)))
       throw new Error('Microphone : la capsule est à l’intérieur d’un coffret. Déplacez le microphone.');
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour mesurer une réponse.');
     if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
   }
   function pressure(s, point, cancelled = () => false) {
     validateMeasurement(s, point, cancelled);
-    return usesNumerical(s) ? NumericalAcoustics.calculate(s, false, cancelled, point) : calculateGrid(s, 1, 1, [point.z], point);
+    return NumericalAcoustics.calculate(s, false, cancelled, point);
   }
   async function measureResponse(s, point, cancelled = () => false, progress = () => {}) {
     validateMeasurement(s, point, cancelled);
-    const numerical = usesNumerical(s) ? NumericalAcoustics.prepare(s) : null;
+    const numerical = NumericalAcoustics.prepare(s);
     const samples = [], total = (frequencyRange.max - frequencyRange.min) / frequencyRange.step + 1;
     for (let frequency = frequencyRange.min; frequency <= frequencyRange.max; frequency += frequencyRange.step) {
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
-      const p = await (numerical ? numerical(frequency, point, cancelled) : calculateGrid({ ...s, frequency }, 1, 1, [point.z], point));
+      const p = await numerical(frequency, point, cancelled);
       samples.push({ frequency, power: p.re * p.re + p.im * p.im });
       progress(samples.length, total);
       await new Promise(resolve => setTimeout(resolve, 0));
@@ -164,5 +112,5 @@
     if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul au microphone : vérifiez les niveaux et les polarités des subs.');
     return samples.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / maximum, 1e-12)) }));
   }
-  root.Acoustics = { frequencyRange, usesNumerical, validate, response, calculate, calculateVolume, pressure, measureResponse };
+  root.Acoustics = { frequencyRange, validate, response, calculate, calculateVolume, pressure, measureResponse };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

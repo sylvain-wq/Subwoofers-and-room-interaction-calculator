@@ -132,7 +132,8 @@
           <label>Diamètre nominal (pouces)<select id="emitter-diameter"></select></label>
           <label>Face du caisson<select id="emitter-face"></select></label>
         </div>
-        <small>Ajoutez et placez les haut-parleurs dans l'éditeur de caisson. Le diamètre nominal sert ici de diamètre de disque ; aucun catalogue fabricant n'est associé.</small>
+        <label>Surface émissive Sd (cm², facultatif)<input id="emitter-sd" type="number" min="0" step="any" placeholder="Automatique"></label>
+        <small>Sd vide : surface calculée avec le diamètre nominal. Sd renseigné : surface acoustique réelle et diamètre émissif équivalent. L’encombrement et le dessin utilisent toujours le diamètre nominal.</small>
         <label>Réponse<input id="driver-preset" type="text" value="Base plate (0 dB)" disabled></label>
         <div class="response-overview">
           <button type="button" id="edit-response">Éditer la courbe de réponse / importer CSV</button>
@@ -179,7 +180,6 @@
         <label>Carte sonore<select id="heatmap-mode"><option value="volume">Volume 3D — toute la pièce</option><option value="slice">Coupe horizontale</option></select></label>
         <label id="opacity-control" for="volume-opacity">Opacité du volume <output id="volume-opacity-value" for="volume-opacity">8 %</output><input id="volume-opacity" type="range" min="2" max="25" value="8" step="1"></label>
       </div>
-      <label class="check"><input id="cabinet-obstacles" type="checkbox" checked> Coffrets rigides : volume et réflexions (calcul plus long)</label>
       <div class="viewer-stage">
         <div class="viewer-tools">
           <div id="sub-placement" class="sub-placement">
@@ -245,7 +245,7 @@
           <canvas id="mic-plot" width="1000" height="280" role="img" aria-label="Réponse en fréquence simulée au microphone, en décibels relatifs"></canvas>
           <progress id="mic-progress" value="0" max="186" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
           <p id="mic-status" class="status" role="status" aria-live="polite"></p>
-          <small>Pression omnidirectionnelle à la capsule, somme de tous les subs, de 15 à 200 Hz par pas de 1 Hz. Maximum de la courbe = 0 dB, sans SPL absolu ni lissage ; affichage limité à −60 dB. Avec les coffrets rigides ou une pièce irrégulière, le balayage numérique peut être long. Déplacer ou désactiver le micro annule la mesure en cours.</small>
+          <small>Pression omnidirectionnelle à la capsule, somme de tous les subs, de 15 à 200 Hz par pas de 1 Hz. Maximum de la courbe = 0 dB, sans SPL absolu ni lissage ; affichage limité à −60 dB. Le balayage numérique inclut toujours les coffrets et peut être long. Déplacer ou désactiver le micro annule la mesure en cours.</small>
         </section>
       </div>
       <p id="selection-status" class="status"></p>
@@ -260,10 +260,10 @@
       <details>
         <summary>Hypothèses et limites du modèle</summary>
         <p>Par défaut, calcul 3D de Helmholtz par volumes finis : les coffrets sont des solides rigides, retirés du domaine d’air, et leurs faces réfléchissent les ondes. Le maillage est resserré autour des caissons. Les changements de modes, réflexions et diffraction autour des coffrets sont approximés à cette résolution. Les pertes restent uniformes, réglées par Q.</p>
-        <p>Chaque haut-parleur est un disque émissif cohérent, échantillonné en sept sources omnidirectionnelles. À vitesse de membrane identique, la contribution est proportionnelle à sa surface nominale. La réponse est plate par défaut ; courbe personnalisée ou caisson clos et PEQ sont configurables. Courbe, gain, retard et polarité sont communs au caisson. Le CSV fournit l'amplitude seulement (phase supposée nulle), les PEQ incluent leur phase. Les dimensions ne calculent pas la réponse.</p>
+        <p>Chaque haut-parleur est un disque cohérent représenté par 49 points : un centre et deux anneaux de 24 points. Sd, facultatif en cm², définit sa surface et son diamètre émissif équivalent ; sinon le diamètre nominal est utilisé. À vitesse de membrane identique, la contribution est proportionnelle à cette surface. La directivité dépend de la fréquence et de la taille du disque, mais reste limitée par le maillage de la pièce, inchangé.</p>
         <p>Les sources émettent vers l’air extérieur de leur face. Un haut-parleur obstrué par un mur ou un autre caisson, ou un microphone dans un coffret, produit une erreur. Les coffrets qui se chevauchent occupent leur volume réuni, sans compter deux fois l’intersection ; cela ne valide pas leur montage physique. Les volumes affichés sont ceux du maillage.</p>
         <p>Les murs obliques, pentes et coffrets tournés restent en escalier. Le budget du navigateur peut imposer une grille grossière ou refuser une disposition trop complexe. Résidu, pas maximal et volumes sont affichés ; un petit résidu ne garantit pas la précision acoustique. Les zones proches des sources et les résonances à Q élevé restent particulièrement incertaines. Mobilier, ouvertures, souplesse des panneaux et absorption réelle ne sont pas modélisés.</p>
-        <p>Décochez « Coffrets rigides » pour le modèle de référence rapide, sans volume ni réflexions des caissons : modes jusqu’à 320 Hz en rectangle plat (volume 20 × 16 × 12, coupe 32 × 24), volumes finis en pièce irrégulière. Chaque carte est normalisée séparément ; les couleurs superposées par transparence ne sont pas une intégration acoustique. Le modèle reste expérimental et qualitatif.</p>
+        <p>Le volume et les réflexions des coffrets sont toujours inclus, même pour un ancien projet. Réponse, gain, retard et polarité restent communs au caisson ; Sd est propre à chaque haut-parleur. Sd ne recalcule ni la réponse électrique ni l’accord du caisson. Chaque carte est normalisée séparément ; les couleurs superposées par transparence ne sont pas une intégration acoustique. Le modèle reste expérimental et qualitatif.</p>
         <p>La carte représente le niveau d'intensité relative déduit de |p|², normalisé au maximum de chaque volume ou coupe (0 dB), avec une plage visuelle limitée à −30 dB. Elle ne donne ni niveau SPL absolu, ni intensité en W/m² ; les couleurs de deux fréquences ne sont pas comparables en niveau absolu.</p>
       </details>
     </section>
@@ -306,6 +306,8 @@
           <label>Diamètre nominal (pouces)<select id="drawing-diameter"></select></label>
           <label>Centre horizontal<input id="drawing-u" type="number" step="any"></label>
           <label>Centre vertical<input id="drawing-v" type="number" step="any"></label>
+          <label>Surface émissive Sd (cm², facultatif)<input id="drawing-sd" type="number" min="0" step="any" placeholder="Automatique"></label>
+          <small>Sd vide : surface calculée avec le diamètre nominal. Sd renseigné : surface acoustique réelle et diamètre émissif équivalent. L’encombrement et le dessin utilisent toujours le diamètre nominal.</small>
           <div class="buttons"><button type="button" id="drawing-add">+ Haut-parleur</button><button type="button" id="drawing-remove" class="secondary">Supprimer</button></div>
           <small>Au moins un haut-parleur. Cliquez une zone libre de la face pour y ajouter un disque ; glissez un disque pour le déplacer. Les disques doivent tenir sans chevauchement sur leur face. Dessus/dessous : l'axe vertical du dessin correspond à la profondeur locale.</small>
         </div>
@@ -363,16 +365,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=rigid-cabinets-v1"></script>
-  <script src="js/geometry.js?v=rigid-cabinets-v1"></script>
+  <script src="js/i18n.js?v=driver-sd-v1"></script>
+  <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=split-edge-v1"></script>
   <script src="js/assemblies.js?v=floor-placement-v1"></script>
   <script src="js/response.js"></script>
-  <script src="js/numerical-acoustics.js?v=rigid-cabinets-v1"></script>
-  <script src="js/acoustics.js?v=rigid-cabinets-v1"></script>
-  <script src="js/editors.js?v=split-edge-v1"></script>
+  <script src="js/numerical-acoustics.js?v=driver-sd-v1"></script>
+  <script src="js/acoustics.js?v=driver-sd-v1"></script>
+  <script src="js/editors.js?v=driver-sd-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=rigid-cabinets-v1"></script>
+  <script src="js/app.js?v=driver-sd-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

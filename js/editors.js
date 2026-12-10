@@ -35,6 +35,8 @@
     if (kind === 'room' && d.shape === 'polygon') draft.room = RoomShape.resize(d, d.x, d.y);
     if (kind === 'box') {
       emitter().x = read('drawing-u', emitter().x); emitter().z = read('drawing-v', emitter().z);
+      if ($('drawing-sd').value === '' && !$('drawing-sd').validity.badInput) delete emitter().sd;
+      else emitter().sd = $('drawing-sd').valueAsNumber;
     }
     ids.forEach(id => { shown[id] = $(id).value; });
   }
@@ -68,6 +70,7 @@
       });
       $('drawing-emitter').value = source;
       $('drawing-face-select').value = emitter().face; $('drawing-diameter').value = emitter().diameter;
+      $('drawing-sd').value = emitter().sd === undefined ? '' : emitter().sd;
       write('drawing-u', emitter().x); write('drawing-v', emitter().z);
       $('drawing-remove').disabled = box().emitters.length === 1;
     }
@@ -302,6 +305,7 @@
   $('drawing-diameter').addEventListener('change', () => {
     readFields(); emitter().diameter = Number($('drawing-diameter').value); fill(); check(); draw();
   });
+  $('drawing-sd').addEventListener('input', () => { readFields(); check(); draw(); });
   $('drawing-add').addEventListener('click', () => { readFields(); addEmitter(); });
   $('drawing-remove').addEventListener('click', () => {
     if (box().emitters.length <= 1) return;

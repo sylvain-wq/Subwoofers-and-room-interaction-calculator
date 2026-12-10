@@ -181,7 +181,7 @@
     };
   }
   function prepare(state) {
-    const r = state.room, boxes = state.cabinetObstacles === false ? [] : state.boxes;
+    const r = state.room, boxes = state.boxes;
     const mesh = grid(r, boxes), { nx, ny, nz, dx, dy, dz, edges, centers, indices, cells, positions, volumes, neighbors, weights, stiffness } = mesh;
     let previous;
     function interpolation(x, y, z, normal) {

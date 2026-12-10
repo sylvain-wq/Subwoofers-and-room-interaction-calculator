@@ -71,20 +71,26 @@
       return facePoint(box, emitter.face, emitter.x + r * Math.cos(a), emitter.z + r * Math.sin(a));
     });
   }
+  function radiatingArea(emitter) {
+    return emitter.sd === undefined ? Math.PI * (emitter.diameter * .0254 / 2) ** 2 : emitter.sd / 10000;
+  }
   function sourceSamples(box) {
     const result = [];
     for (const e of emitters(box)) {
-      const area = Math.pow(e.diameter / 12, 2);
+      const surface = radiatingArea(e), area = surface / (Math.PI * (.3048 / 2) ** 2);
       const center = facePoint(box, e.face, e.x, e.z), normal = faceNormal(box, e.face);
-      result.push({ point: center, weight: area / 4, normal });
-      // Seven-point disk quadrature: exact second moments, normalized to disk area.
-      const radius = e.diameter * .0254 / 2 * Math.sqrt(2 / 3);
-      for (let i = 0; i < 6; i++) {
-        const a = i * Math.PI / 3;
-        result.push({ point: facePoint(box, e.face, e.x + radius * Math.cos(a), e.z + radius * Math.sin(a)), weight: area / 8, normal });
+      result.push({ point: center, weight: area / 9, normal });
+      // Radial Gauss-Radau quadrature in r², with 24 angles per ring.
+      for (const sign of [-1, 1]) {
+        const radius = Math.sqrt(surface / Math.PI * (6 + sign * Math.sqrt(6)) / 10);
+        const weight = area * (16 - sign * Math.sqrt(6)) / (36 * 24);
+        for (let i = 0; i < 24; i++) {
+          const a = i * Math.PI / 12;
+          result.push({ point: facePoint(box, e.face, e.x + radius * Math.cos(a), e.z + radius * Math.sin(a)), weight, normal });
+        }
       }
     }
     return result;
   }
-  root.RoomGeometry = { faces, faceNames, emitters, angle, world, local, containsPoint, crossesBox, faceNormal, faceSize, facePoint, faceCorners, bounds, clampPosition, disk, sourceSamples };
+  root.RoomGeometry = { faces, faceNames, emitters, angle, world, local, containsPoint, crossesBox, faceNormal, faceSize, facePoint, faceCorners, bounds, clampPosition, disk, radiatingArea, sourceSamples };
 })(globalThis);

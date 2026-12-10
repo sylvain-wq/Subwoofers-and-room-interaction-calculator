@@ -13,17 +13,52 @@
     catch (error) { failures++; lines.push('ÉCHEC : ' + name + ' — ' + error.message); }
   }
   function scene() {
-    return { version: 1, cabinetObstacles: false, room: { x: 4, y: 5, z: 2.6, q: 20 }, frequency: 50, slice: 1.2,
+    return { version: 1, room: { x: 4, y: 5, z: 2.6, q: 20 }, frequency: 50, slice: 1.2,
       boxes: [{ w: .5, d: .5, h: .5, x: 1.75, y: 0, z: 0, driver: { x: .25, z: .25, fc: 35, q: .71, gain: 0, delay: 0, invert: false } }] };
   }
   function rigidScene() {
-    const s = scene(); s.version = 2; s.cabinetObstacles = true;
+    const s = scene(); s.version = 2;
     s.room = RoomShape.normalize({ x: 3, y: 3, z: 2.4, q: 20 });
     s.boxes[0].x = 1.25; s.boxes[0].y = .25;
     s.boxes[0].driver.response = SubResponse.flat();
     s.boxes[0].emitters = [{ face: 'front', x: .25, z: .25, diameter: 12 }];
     return s;
   }
+  test('Sd : surface acoustique facultative, encombrement nominal et valeurs invalides', () => {
+    const s = rigidScene(), box = s.boxes[0], e = box.emitters[0];
+    const total = () => RoomGeometry.sourceSamples(box).reduce((sum, p) => sum + p.weight, 0);
+    const nominal = Math.PI * (.3048 / 2) ** 2 * 10000;
+    assert(near(total(), 1, 1e-12), 'repli sur le diamètre nominal incorrect');
+    e.sd = 530; Acoustics.validate(s);
+    assert(near(total(), 530 / nominal, 1e-12), 'Sd non utilisé pour le débit acoustique');
+    for (const sd of [0, -1, null, '', '530', NaN, Infinity, nominal + 1]) {
+      e.sd = sd; let rejected = false; try { Acoustics.validate(s); } catch (error) { rejected = /Sd/.test(error.message); }
+      assert(rejected, 'Sd invalide accepté : ' + sd);
+    }
+    e.sd = 100; e.x = .1;
+    let rejected = false; try { Acoustics.validate(s); } catch (error) { rejected = /centre horizontal/.test(error.message); }
+    assert(rejected, 'petit Sd autorisant un diamètre nominal hors de la face');
+  });
+  test('disque raffiné : directivité du piston circulaire sur toute la bande', () => {
+    const box = rigidScene().boxes[0]; Object.assign(box, { w: 1, d: 1, h: 1, x: .5, y: .5 });
+    const e = box.emitters[0]; e.x = .5; e.z = .5;
+    function piston(u) {
+      let sum = 1, term = 1;
+      for (let m = 1; m < 16; m++) { term *= -u * u / (4 * m * (m + 1)); sum += term; }
+      return sum;
+    }
+    for (const diameter of [2, 12, 18, 30]) for (const sd of [undefined, Math.PI * (diameter * .0254 / 2) ** 2 * 10000 * .7]) {
+      e.diameter = diameter;
+      if (sd === undefined) delete e.sd; else e.sd = sd;
+      const samples = RoomGeometry.sourceSamples(box), total = samples.reduce((sum, p) => sum + p.weight, 0);
+      const radius = sd === undefined ? diameter * .0254 / 2 : Math.sqrt(sd / (10000 * Math.PI));
+      for (const frequency of [15, 100, 200]) for (const theta of [0, Math.PI / 4, Math.PI / 2]) {
+        const k = 2 * Math.PI * frequency / 343, u = k * radius * Math.sin(theta);
+        const actual = samples.reduce((sum, p) => sum + p.weight * Math.cos(k * Math.sin(theta) * (RoomGeometry.local(box, p.point)[0] - e.x)), 0) / total;
+        assert(near(actual, piston(u), 1e-7), 'quadrature imprécise pour ' + diameter + ' po à ' + frequency + ' Hz');
+      }
+    }
+  });
   test('coffrets rigides : volume d’air, empilement et union des chevauchements', () => {
     const s = rigidScene(), box = s.boxes[0], volume = s.room.x * s.room.y * s.room.z;
     let mesh = NumericalAcoustics.grid(s.room, s.boxes);
@@ -71,7 +106,7 @@
   });
   test('fréquences limites et validation', () => {
     const s = scene();
-    for (const f of [15, 100, 200]) { s.frequency = f; Acoustics.validate(s); assert(Acoustics.calculate(s).values.length === 768, 'grille incorrecte'); }
+    for (const f of [15, 100, 200]) { s.frequency = f; Acoustics.validate(s); assert(ModalReference.calculate(s).values.length === 768, 'grille incorrecte'); }
     for (const f of [14, 201, 199.5]) {
       s.frequency = f; let rejected = false; try { Acoustics.validate(s); } catch (_) { rejected = true; }
       assert(rejected, 'fréquence invalide acceptée : ' + f);
@@ -81,9 +116,9 @@
     const s = scene(), point = { x: 1.715, y: 0, z: .25 };
     s.room = { x: 3.43, y: 2.17, z: 1.93, q: 100 }; s.frequency = 200;
     s.boxes[0].x = 0; s.boxes[0].driver.response = SubResponse.flat();
-    const resonant = Acoustics.pressure(s, point);
+    const resonant = ModalReference.pressure(s, point);
     s.room.q = 2;
-    const damped = Acoustics.pressure(s, point);
+    const damped = ModalReference.pressure(s, point);
     assert(Math.hypot(resonant.re, resonant.im) > 5 * Math.hypot(damped.re, damped.im), 'mode axial (4,0,0) à 200 Hz absent');
   });
   test('pièce vide : projet valide, aucune carte acoustique inventée', () => {
@@ -95,16 +130,16 @@
     }
   });
   test('micro : pression ponctuelle complexe cohérente avec le champ et les sources', () => {
-    const s = scene(), map = Acoustics.calculate(s), a = { x: .5 * 4 / 32, y: .5 * 5 / 24, z: s.slice };
+    const s = scene(), map = ModalReference.calculate(s), a = { x: .5 * 4 / 32, y: .5 * 5 / 24, z: s.slice };
     const b = { x: 16.5 * 4 / 32, y: 12.5 * 5 / 24, z: s.slice };
-    const pa = Acoustics.pressure(s, a), pb = Acoustics.pressure(s, b);
+    const pa = ModalReference.pressure(s, a), pb = ModalReference.pressure(s, b);
     assert(map.values[0] > -30 && map.values[12 * 32 + 16] > -30, 'points de comparaison écrêtés');
     assert(near(20 * Math.log10(Math.hypot(pa.re, pa.im) / Math.hypot(pb.re, pb.im)), map.values[0] - map.values[12 * 32 + 16], 1e-9), 'pression calculée depuis des couleurs normalisées');
     s.boxes.push(JSON.parse(JSON.stringify(s.boxes[0])));
-    const twice = Acoustics.pressure(s, a);
+    const twice = ModalReference.pressure(s, a);
     assert(near(twice.re, 2 * pa.re, 1e-10) && near(twice.im, 2 * pa.im, 1e-10), 'somme complexe des subs incorrecte');
     s.boxes[1].driver.invert = true;
-    const cancelled = Acoustics.pressure(s, a);
+    const cancelled = ModalReference.pressure(s, a);
     assert(Math.hypot(cancelled.re, cancelled.im) < 1e-12, 'polarité ignorée au microphone');
   });
   test('micro : recentrage dans un L et sous le toit sans déplacer une position valable', () => {
@@ -190,15 +225,15 @@
   test('réponse : validation des projets et influence sur plusieurs subs', () => {
     const s = scene(); s.boxes[0].driver.response = SubResponse.flat();
     const second = JSON.parse(JSON.stringify(s.boxes[0])); second.x = 0; s.boxes.push(second);
-    const before = Acoustics.calculate(s).values;
+    const before = ModalReference.calculate(s).values;
     second.driver.response = { ...SubResponse.flat(), mode: 'curve', points: [{ frequency: 15, db: -12 }, { frequency: 100, db: -12 }] };
-    assert(Acoustics.calculate(s).values.some((v, i) => Math.abs(v - before[i]) > 1), 'courbe sans effet dans la pièce');
+    assert(ModalReference.calculate(s).values.some((v, i) => Math.abs(v - before[i]) > 1), 'courbe sans effet dans la pièce');
     second.driver.response.filters = [{ frequency: 50, gain: 0, q: 0 }];
     let failed = false; try { Acoustics.validate(s); } catch (_) { failed = true; }
     assert(failed, 'Q invalide accepté dans un projet');
   });
   test('symétrie latérale et normalisation', () => {
-    const map = Acoustics.calculate(scene());
+    const map = ModalReference.calculate(scene());
     for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++)
       assert(near(map.values[j * map.nx + i], map.values[j * map.nx + map.nx - 1 - i], 1e-8), 'symétrie incorrecte');
     assert(near(Math.max(...map.values), 0, 1e-10), 'maximum non normalisé');
@@ -206,7 +241,7 @@
   });
   test('volume : champ calculé en hauteur et normalisation globale', () => {
     const s = scene(); s.frequency = 80;
-    const map = Acoustics.calculateVolume(s), layerSize = map.nx * map.ny;
+    const map = ModalReference.calculateVolume(s), layerSize = map.nx * map.ny;
     assert(map.nz > 1 && map.values.length === layerSize * map.nz && map.values.every(Number.isFinite), 'volume incomplet');
     assert(map.heights[0] > 0 && map.heights[map.nz - 1] < s.room.z, 'centres des cellules hors pièce');
     assert(near(map.heights[0], s.room.z / map.nz / 2, 1e-12) && near(map.heights[map.nz - 1], s.room.z - s.room.z / map.nz / 2, 1e-12), 'volume non couvert du sol au plafond');
@@ -214,12 +249,12 @@
     assert(near(Math.max(...map.values), 0, 1e-12) && maxima.some(v => v < -.5), 'normalisation indépendante par couche au lieu du volume');
     assert(map.values.slice(0, layerSize).some((v, i) => Math.abs(v - map.values[5 * layerSize + i]) > 1), 'une seule coupe répétée en hauteur');
     s.slice = 2.4;
-    assert(Acoustics.calculateVolume(s).values.every((v, i) => near(v, map.values[i], 1e-12)), 'volume dépendant de la hauteur de coupe');
+    assert(ModalReference.calculateVolume(s).values.every((v, i) => near(v, map.values[i], 1e-12)), 'volume dépendant de la hauteur de coupe');
   });
   test('volume : limites de fréquence et symétrie spatiale', () => {
     const s = scene();
     for (const frequency of [15, 100, 200]) {
-      s.frequency = frequency; const map = Acoustics.calculateVolume(s);
+      s.frequency = frequency; const map = ModalReference.calculateVolume(s);
       assert(map.values.every(v => Number.isFinite(v) && v >= -30 && v <= 0), 'niveau volumique invalide');
       for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++)
         assert(near(map.values[(k * map.ny + j) * map.nx + i], map.values[(k * map.ny + j) * map.nx + map.nx - 1 - i], 1e-8), 'symétrie volumique incorrecte');
@@ -228,17 +263,17 @@
   test('annulation de deux sources opposées', () => {
     const s = scene(), second = JSON.parse(JSON.stringify(s.boxes[0]));
     second.driver.invert = true; s.boxes.push(second);
-    let rejected = false; try { Acoustics.calculate(s); } catch (error) { rejected = /Champ nul/.test(error.message); }
+    let rejected = false; try { ModalReference.calculate(s); } catch (error) { rejected = /Champ nul/.test(error.message); }
     assert(rejected, 'annulation non signalée');
-    rejected = false; try { Acoustics.calculateVolume(s); } catch (error) { rejected = /Champ nul/.test(error.message); }
+    rejected = false; try { ModalReference.calculateVolume(s); } catch (error) { rejected = /Champ nul/.test(error.message); }
     assert(rejected, 'annulation volumique non signalée');
   });
   test('le retard modifie les interférences de sources distinctes', () => {
     const s = scene(), second = JSON.parse(JSON.stringify(s.boxes[0]));
     second.x = 0; s.boxes.push(second);
-    const original = Acoustics.calculate(s).values;
+    const original = ModalReference.calculate(s).values;
     second.driver.delay = 10;
-    const delayed = Acoustics.calculate(s).values;
+    const delayed = ModalReference.calculate(s).values;
     assert(original.some((v, i) => Math.abs(v - delayed[i]) > 1), 'aucune variation de la carte');
   });
   test('caisson et source hors limites rejetés', () => {
@@ -251,7 +286,7 @@
   });
   test('calcul aux dimensions maximales de pièce', () => {
     const s = scene(); s.room.x = 15; s.room.y = 15; s.room.z = 8; s.frequency = 200;
-    const map = Acoustics.calculateVolume(s);
+    const map = ModalReference.calculateVolume(s);
     assert(map.modes > 0 && map.values.every(Number.isFinite), 'résultat incomplet ou non fini');
   });
   test('disques : diamètres extrêmes, bords, chevauchements et minimum', () => {
@@ -292,20 +327,20 @@
   test('surfaces émissives : six faces, aire, rotation et sources multiples', () => {
     const s = scene(), b = s.boxes[0]; b.y = .6;
     b.emitters = [{ face: 'front', x: .25, z: .25, diameter: 12 }];
-    const original = Acoustics.calculate(s).values;
+    const original = ModalReference.calculate(s).values;
     const samples = RoomGeometry.sourceSamples(b);
     assert(near(samples.reduce((sum, p) => sum + p.weight, 0), 1, 1e-12), 'aire de référence incorrecte');
     assert(samples.every(p => near(p.point[1], b.y, 1e-12)), 'échantillons hors de la surface');
     b.angle = 90;
-    const rotated = Acoustics.calculate(s).values;
+    const rotated = ModalReference.calculate(s).values;
     assert(original.some((v, i) => Math.abs(v - rotated[i]) > .1), 'rotation sans effet acoustique');
     b.emitters.push({ face: 'back', x: .25, z: .25, diameter: 6 });
-    const multiple = Acoustics.calculate(s).values;
+    const multiple = ModalReference.calculate(s).values;
     assert(rotated.some((v, i) => Math.abs(v - multiple[i]) > .1), 'deuxième disque ignoré');
     for (const face of RoomGeometry.faces) {
       b.emitters = [{ face, x: .25, z: .25, diameter: 2 }]; Acoustics.validate(s);
       const center = RoomGeometry.facePoint(b, face, .25, .25);
-      assert(center.every(Number.isFinite) && Acoustics.calculate(s).values.every(Number.isFinite), 'face non calculée');
+      assert(center.every(Number.isFinite) && ModalReference.calculate(s).values.every(Number.isFinite), 'face non calculée');
     }
   });
   test('pièce en L : retrait, caisson tourné traversant le coin et toit à deux pans', () => {
@@ -589,13 +624,14 @@
     if (!response.ok) throw new Error('Application de test indisponible : ' + response.status);
     return response.text();
   });
-  async function loadApplication(target, storage) {
+  async function loadApplication(target, storage, reference = false) {
     if (target.dataset.storageId) fixtureStores.delete(target.dataset.storageId);
     const id = String(++fixtureId); target.dataset.storageId = id; fixtureStores.set(id, storage);
     const markup = await applicationMarkup;
     await new Promise(resolve => {
       target.addEventListener('load', resolve, { once: true });
-      target.srcdoc = markup.replace('<head>', '<head><base href="' + new URL('../', location.href).href + '"><script>Object.defineProperty(window,"localStorage",{value:parent.testStorageFor("' + id + '")});</script>');
+      const page = reference ? markup.replace('<script src="js/app.js', '<script>Object.assign(Acoustics,parent.ModalReference);</script><script src="js/app.js') : markup;
+      target.srcdoc = page.replace('<head>', '<head><base href="' + new URL('../', location.href).href + '"><script>Object.defineProperty(window,"localStorage",{value:parent.testStorageFor("' + id + '")});</script>');
     });
   }
   const frame = document.getElementById('app');
@@ -617,8 +653,7 @@
       canvas.dispatchEvent(new win.PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: rect.left + x * rect.width / canvas.width, clientY: rect.top + y * rect.height / canvas.height, ...options }));
     }
     test('interface : anglais par défaut et français disponible', () => {
-      assert(el('cabinet-obstacles').checked, 'nouveau modèle des coffrets non activé par défaut');
-      el('cabinet-obstacles').checked = false; el('cabinet-obstacles').dispatchEvent(new win.Event('change', { bubbles: true }));
+      assert(!el('cabinet-obstacles'), 'ancien choix de modèle encore présent');
       assert(doc.documentElement.lang === 'en' && el('language-toggle').textContent === 'Français', 'anglais non sélectionné par défaut');
       assert(el('rotate-array').textContent === 'Rotate array by 90°' && /response preview/.test(el('response-preview').getAttribute('aria-label')), 'nouveaux contrôles non traduits');
       win.I18n.setLanguage('fr');
@@ -1849,18 +1884,8 @@
         const grouped = JSON.parse(JSON.stringify(designed));
         grouped.room = RoomShape.normalize({ ...grouped.room, shape: 'l', notchX: 1, notchY: 2, roof: 'gable', eaveZ: 1.8 });
         grouped.boxes = Assemblies.attach(Assemblies.duplicate(grouped.boxes, 0, grouped.room), 0);
-        const calculated = new Promise((resolve, reject) => {
-          const observer = new win.MutationObserver(() => {
-            const text = el('calculation-status').textContent;
-            if (/Volumes finis|Calcul impossible/.test(text)) { observer.disconnect(); clearTimeout(timeout); resolve(text); }
-          });
-          const timeout = setTimeout(() => { observer.disconnect(); reject(new Error('Calcul de la pièce non terminé.')); }, 30000);
-          observer.observe(el('calculation-status'), { childList: true });
-        });
         await upload(JSON.stringify(grouped));
-        await testAsync('interface : JSON arrays et pièce en L à toit incliné avec calcul adapté', async () => {
-          const status = await calculated;
-          assert(/Volumes finis 3D/.test(status) && /résidu/.test(status), status);
+        await testAsync('interface : JSON arrays et pièce en L à toit incliné', async () => {
           assert(/Array A/.test(el('selection-status').textContent) && /toit à deux pans/.test(el('room-name').textContent), 'géométrie ou array perdu à l’import');
           const roundtrip = await savedProject();
           assert(JSON.stringify(roundtrip) === JSON.stringify(grouped), 'array ou géométrie non sauvegardé fidèlement');
@@ -1905,16 +1930,18 @@
         assert(saved && saved.version === 2 && saved.room.x === 4 && saved.boxes[0].emitters[0].x === imported.boxes[0].driver.x, 'valeurs du fichier modifiées');
       });
       await testAsync('micro : balayage 15–200 Hz, référence unique et annulation', async () => {
-        const s = scene(), point = { x: .6, y: .8, z: .7 };
+        const s = rigidScene(), point = { x: .6, y: .8, z: .7 };
+        s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
+        s.boxes[0].x = .2; s.boxes[0].y = .2; s.boxes[0].emitters[0].sd = 530;
         const progress = [], curve = await Acoustics.measureResponse(s, point, () => false, (done, total) => progress.push([done, total]));
         assert(curve.length === 186 && curve.every((p, i) => p.frequency === 15 + i), 'bande ou pas incorrect');
         assert(progress.length === 186 && progress.every(([done, total], i) => done === i + 1 && total === 186), 'progression du balayage incorrecte');
         assert(curve.every(p => Number.isFinite(p.db)) && Math.max(...curve.map(p => p.db)) === 0, 'référence ou valeurs invalides');
-        const a = Acoustics.pressure({ ...s, frequency: 30 }, point), b = Acoustics.pressure({ ...s, frequency: 60 }, point);
-        assert(near(curve[15].db - curve[45].db, 20 * Math.log10(Math.hypot(a.re, a.im) / Math.hypot(b.re, b.im)), 1e-8), 'normalisation indépendante par fréquence');
-        const upper = Acoustics.pressure({ ...s, frequency: 200 }, point);
-        assert(near(curve[185].db - curve[45].db, 20 * Math.log10(Math.hypot(upper.re, upper.im) / Math.hypot(b.re, b.im)), 1e-8), '200 Hz absent du calcul de pression');
-        const moved = await Acoustics.measureResponse(s, { ...point, x: 2, z: 1.8 });
+        const a = await Acoustics.pressure({ ...s, frequency: 30 }, point), b = await Acoustics.pressure({ ...s, frequency: 60 }, point);
+        assert(near(curve[15].db - curve[45].db, 20 * Math.log10(Math.hypot(a.re, a.im) / Math.hypot(b.re, b.im)), .002), 'normalisation indépendante par fréquence');
+        const upper = await Acoustics.pressure({ ...s, frequency: 200 }, point);
+        assert(near(curve[185].db - curve[45].db, 20 * Math.log10(Math.hypot(upper.re, upper.im) / Math.hypot(b.re, b.im)), .002), '200 Hz absent du calcul de pression');
+        const moved = await Acoustics.measureResponse(s, { ...point, x: 1.5, z: 1.5 });
         assert(curve.some((p, i) => Math.abs(p.db - moved[i].db) > 1), 'position ou hauteur du micro sans effet');
         let count = 0, aborted = false;
         try { await Acoustics.measureResponse(s, point, () => count >= 2, done => { count = done; }); }
@@ -1976,6 +2003,7 @@
       });
       await testAsync('coffrets rigides : bande complète, masque intérieur et symétrie à Q élevé', async () => {
         const s = rigidScene(); s.room.q = 100; s.slice = .25;
+        s.cabinetObstacles = false;
         for (const frequency of [15, 100, 200]) {
           s.frequency = frequency; const map = await Acoustics.calculateVolume(s);
           assert(map.cabinetObstacles && near(map.occupiedVolume, .125, 1e-10) && map.residual <= 1e-5, 'modèle solide absent ou solveur imprécis');
@@ -1992,6 +2020,7 @@
       await testAsync('coffrets rigides : conservation du débit et pression moyenne du volume d’air', async () => {
         const s = rigidScene(); s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
         s.boxes[0].x = .2; s.boxes[0].y = .35;
+        s.boxes[0].emitters[0].sd = 530;
         const mesh = NumericalAcoustics.grid(s.room, s.boxes), prepared = NumericalAcoustics.prepare(s);
         let re = 0, im = 0;
         for (let i = 0; i < mesh.cells.length; i++) {
@@ -1999,7 +2028,8 @@
           re += p.re * mesh.volumes[i]; im += p.im * mesh.volumes[i];
         }
         const wave = (2 * Math.PI * 15 / 343) ** 2, loss = wave / s.room.q, denominator = wave * wave + loss * loss;
-        const expected = [-wave / denominator, -loss / denominator];
+        const flux = 530 / (Math.PI * (.3048 / 2) ** 2 * 10000);
+        const expected = [-wave / denominator * flux, -loss / denominator * flux];
         assert(Math.hypot(re - expected[0], im - expected[1]) / Math.hypot(...expected) < 1e-4, 'pression intégrée incompatible avec le débit injecté et les parois rigides');
       });
       await testAsync('coffrets rigides : effet acoustique à source et réponse inchangées', async () => {
@@ -2011,7 +2041,7 @@
         assert(JSON.stringify(before) === JSON.stringify(RoomGeometry.sourceSamples(box)), 'source déplacée par le test');
         const b = await Acoustics.pressure(s, point);
         assert(Math.hypot(a.re - b.re, a.im - b.im) / Math.hypot(a.re, a.im) > .01, 'volume du coffret sans effet sur la pression');
-        s.cabinetObstacles = false; const c = Acoustics.pressure(s, point); box.d = .5; const d = Acoustics.pressure(s, point);
+        const c = ModalReference.pressure(s, point); box.d = .5; const d = ModalReference.pressure(s, point);
         assert(near(c.re, d.re, 1e-12) && near(c.im, d.im, 1e-12), 'modèle de référence modifié par le volume du coffret');
       });
       await testAsync('coffrets rigides : pièce en L sous toit incliné à 200 Hz', async () => {
@@ -2054,23 +2084,42 @@
         const alone = await Acoustics.pressure({ ...s, boxes: [third] }, point);
         assert(Number.isFinite(all.re) && Number.isFinite(alone.re), 'deux premières sources annulées rejetant la troisième source active');
       });
-      await testAsync('interface : modèle rigide, référence rapide et sauvegarde du choix', async () => {
-        const backup = await savedProject();
+      await testAsync('interface réelle : Sd par haut-parleur, persistance et ancien choix de modèle ignoré', async () => {
+        const target = document.createElement('iframe'), storage = memoryStorage(), project = rigidScene(), key = 'subwoofer-room.project.v2';
+        project.cabinetObstacles = false;
+        project.boxes[0].emitters.push({ face: 'back', diameter: 6, x: .25, z: .25, sd: 100 });
+        storage.setItem(key, JSON.stringify(project)); document.body.appendChild(target);
         try {
-          await upload(JSON.stringify(rigidScene()));
-          assert(el('cabinet-obstacles').checked && (await savedProject()).cabinetObstacles === true, 'option rigide absente du formulaire ou du JSON');
+          await loadApplication(target, storage);
+          let child = target.contentWindow, childDoc = target.contentDocument;
+          child.I18n.setLanguage('fr');
           await new Promise((resolve, reject) => {
             const start = performance.now(), check = () => {
-              const status = el('calculation-status').textContent;
+              const status = childDoc.getElementById('calculation-status').textContent;
               if (/coffrets maillés/.test(status)) resolve();
-              else if (!el('error').hidden || performance.now() - start > 20000) reject(new Error(el('error').textContent || status));
+              else if (!childDoc.getElementById('error').hidden || performance.now() - start > 20000) reject(new Error(childDoc.getElementById('error').textContent || status));
               else setTimeout(check, 50);
             }; check();
           });
-          assert(/0.125 m³/.test(el('calculation-status').textContent), 'volume solide absent du diagnostic');
-          el('cabinet-obstacles').checked = false; el('cabinet-obstacles').dispatchEvent(new win.Event('change', { bubbles: true }));
-          assert((await savedProject()).cabinetObstacles === false, 'mode de référence non sauvegardé');
-        } finally { await upload(JSON.stringify(backup)); }
+          assert(!childDoc.getElementById('cabinet-obstacles') && /0.125 m³/.test(childDoc.getElementById('calculation-status').textContent), 'ancien choix désactivant les solides');
+          const edit = () => childDoc.querySelector('[data-edit-sub]').click();
+          const set = (id, value) => { const input = childDoc.getElementById(id); input.value = value; input.dispatchEvent(new child.Event('input', { bubbles: true })); };
+          const saved = () => { child.dispatchEvent(new child.Event('pagehide')); return JSON.parse(storage.getItem(key)); };
+          edit(); set('emitter-sd', 530); childDoc.getElementById('draw-box').click();
+          assert(childDoc.getElementById('drawing-sd').value === '530', 'Sd absent de l’éditeur de face');
+          set('drawing-sd', 400); childDoc.getElementById('drawing-apply').click();
+          assert(childDoc.getElementById('emitter-sd').value === '400', 'Sd du dessin non appliqué');
+          childDoc.getElementById('sub-cancel').click(); edit();
+          assert(childDoc.getElementById('emitter-sd').value === '', 'annulation du parent conservant le Sd');
+          set('emitter-sd', 530); childDoc.getElementById('sub-apply').click();
+          assert(saved().boxes[0].emitters[0].sd === 530 && !('cabinetObstacles' in saved()), 'Sd ou migration du projet incorrect');
+          await loadApplication(target, storage); child = target.contentWindow; childDoc = target.contentDocument;
+          edit(); assert(childDoc.getElementById('emitter-sd').value === '530', 'Sd perdu au rechargement');
+          const select = childDoc.getElementById('emitter-select'); select.value = '1'; select.dispatchEvent(new child.Event('change', { bubbles: true }));
+          assert(childDoc.getElementById('emitter-sd').value === '100', 'Sd non indépendant par haut-parleur');
+          set('emitter-sd', ''); childDoc.getElementById('sub-apply').click();
+          assert(!('sd' in saved().boxes[0].emitters[1]), 'effacer Sd ne restaurant pas le diamètre nominal');
+        } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
       });
       await testAsync('polygone : solveur, masque extérieur et réutilisation précise entre fréquences', async () => {
         const s = scene(); s.room = RoomShape.moveBoundary(RoomShape.normalize({ ...s.room, x: 2, y: 2, z: 1.8 }), 2, [-.4, -.2], true).room;
@@ -2091,6 +2140,7 @@
       });
       await testAsync('acoustique numérique : L et toit, résidu, masque et annulation', async () => {
         const s = scene(); s.room = RoomShape.normalize({ ...s.room, shape: 'l', notchX: 2, notchY: 2, roof: 'gable', eaveZ: 1.8 });
+        s.boxes[0].y = .2;
         s.frequency = 50;
         const map = await Acoustics.calculateVolume(s);
         const p = await Acoustics.pressure(s, { x: .8, y: 1.3, z: 1.1 });
@@ -2111,6 +2161,7 @@
       });
       await testAsync('acoustique numérique : symétrie du toit et fréquences limites', async () => {
         const s = scene(); s.room = RoomShape.normalize({ ...s.room, roof: 'gable', eaveZ: 1.8 });
+        s.boxes[0].y = .2;
         for (const frequency of [15, 100, 200]) {
           s.frequency = frequency; s.room.q = frequency >= 100 ? 100 : 20; const map = await Acoustics.calculateVolume(s);
           for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
@@ -2127,7 +2178,7 @@
       document.body.dataset.result = failures ? 'failed' : 'passed';
     }, 500);
   });
-  loadApplication(frame, memoryStorage()).catch(error => {
+  loadApplication(frame, memoryStorage(), true).catch(error => {
     results.textContent = error.message; document.body.dataset.result = 'failed';
   });
 })();

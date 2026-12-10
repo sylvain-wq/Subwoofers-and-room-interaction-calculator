@@ -6,7 +6,7 @@
   const defaultBox = () => ({ w: .5, d: .5, h: .5, x: .3, y: .2, z: 0, angle: 0,
     emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }],
     driver: { fc: 35, q: .71, gain: 0, delay: 0, invert: false, response: SubResponse.flat() } });
-  let state = { version: 2, cabinetObstacles: true, room: RoomShape.normalize({ x: 12 * .3048, y: 15 * .3048, z: 8 * .3048, q: 20 }), frequency: 50, slice: 1.2, boxes: [defaultBox()] };
+  let state = { version: 2, room: RoomShape.normalize({ x: 12 * .3048, y: 15 * .3048, z: 8 * .3048, q: 20 }), frequency: 50, slice: 1.2, boxes: [defaultBox()] };
   function defaultMicrophone(room) {
     const [x, y] = RoomShape.center(room);
     return { enabled: false, x, y, z: Math.min(1.2, RoomShape.ceiling(room, x)) };
@@ -117,7 +117,7 @@
       delete box.driver.x; delete box.driver.z;
     });
     next.version = 2;
-    next.cabinetObstacles = next.cabinetObstacles !== false;
+    delete next.cabinetObstacles;
     return next;
   }
   function saveLocalProject() {
@@ -237,7 +237,6 @@
       else element.value = value;
     }
     $('frequency').value = state.frequency; $('frequency-value').textContent = state.frequency + ' Hz';
-    $('cabinet-obstacles').checked = state.cabinetObstacles !== false;
     $('mic-enabled').checked = state.microphone.enabled;
     writeLength('slice', state.slice); $('slice').max = displayLength(state.room.z, 'slice');
     const select = $('box-select');
@@ -252,6 +251,7 @@
     });
     $('emitter-select').value = emitterSelected;
     $('emitter-face').value = emitter ? emitter.face : ''; $('emitter-diameter').value = emitter ? emitter.diameter : '';
+    $('emitter-sd').value = emitter && emitter.sd !== undefined ? emitter.sd : '';
     $('room-shape').value = state.room.shape; $('room-roof').value = state.room.roof;
     updateShapeControls();
     const response = box ? box.driver.response : null;
@@ -324,9 +324,10 @@
     if (box) {
       box.emitters[emitterSelected].diameter = Number($('emitter-diameter').value);
       box.emitters[emitterSelected].face = $('emitter-face').value;
+      if ($('emitter-sd').value === '' && !$('emitter-sd').validity.badInput) delete box.emitters[emitterSelected].sd;
+      else box.emitters[emitterSelected].sd = $('emitter-sd').valueAsNumber;
     }
     next.frequency = $('frequency').valueAsNumber;
-    next.cabinetObstacles = $('cabinet-obstacles').checked;
     next.microphone.enabled = $('mic-enabled').checked;
     next.slice = readLength('slice', next.slice);
     if ($('room-shape').value !== state.room.shape) next.room = RoomShape.preset(next.room, $('room-shape').value);
@@ -473,7 +474,7 @@
     g.beginPath(); g.moveTo(x(state.frequency), 25); g.lineTo(x(state.frequency), 235); g.stroke(); g.setLineDash([]);
   }
   function scheduleMeasurement() {
-    const key = JSON.stringify([state.room, state.boxes, state.microphone, state.cabinetObstacles]);
+    const key = JSON.stringify([state.room, state.boxes, state.microphone]);
     if (key === measurementKey) { drawMicrophoneCurve(); return; }
     measurementKey = key; clearTimeout(measurementTimer);
     $('mic-progress').hidden = true; $('mic-progress').value = 0;
@@ -495,8 +496,7 @@
         });
         if (cancelled()) return;
         measuredCurve = curve;
-        $('mic-status').textContent = curve.length + ' points · pas 1 Hz · maximum de la courbe = 0 dB · ' + (Acoustics.usesNumerical(snapshot) ? 'volumes finis 3D' : 'modèle modal')
-          + (snapshot.cabinetObstacles !== false ? ' · coffrets rigides' : '');
+        $('mic-status').textContent = curve.length + ' points · pas 1 Hz · maximum de la courbe = 0 dB · volumes finis 3D · coffrets rigides';
       } catch (error) {
         if (cancelled()) return;
         $('mic-progress').hidden = true; $('mic-progress').value = 0;
@@ -940,7 +940,7 @@
     draw();
   });
   Object.keys(fields).concat(['frequency', 'slice']).forEach(id => $(id).addEventListener('input', commit));
-  $('cabinet-obstacles').addEventListener('change', commit);
+  $('emitter-sd').addEventListener('input', commit);
   for (const id of ['room-shape', 'room-roof']) $(id).addEventListener('change', () => { updateShapeControls(); commit(); });
   ['emitter-face', 'emitter-diameter'].forEach(id => $(id).addEventListener('change', () => { if (commit()) fill(); }));
   $('emitter-select').addEventListener('change', () => {
