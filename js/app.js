@@ -6,7 +6,7 @@
   const defaultBox = () => ({ w: .5, d: .5, h: .5, x: .3, y: .2, z: 0, angle: 0,
     emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }],
     driver: { fc: 35, q: .71, gain: 0, delay: 0, invert: false, response: SubResponse.flat() } });
-  let state = { version: 2, room: RoomShape.normalize({ x: 12 * .3048, y: 15 * .3048, z: 8 * .3048, q: 20 }), frequency: 50, slice: 1.2, boxes: [defaultBox()] };
+  let state = { version: 2, cabinetObstacles: true, room: RoomShape.normalize({ x: 12 * .3048, y: 15 * .3048, z: 8 * .3048, q: 20 }), frequency: 50, slice: 1.2, boxes: [defaultBox()] };
   function defaultMicrophone(room) {
     const [x, y] = RoomShape.center(room);
     return { enabled: false, x, y, z: Math.min(1.2, RoomShape.ceiling(room, x)) };
@@ -117,6 +117,7 @@
       delete box.driver.x; delete box.driver.z;
     });
     next.version = 2;
+    next.cabinetObstacles = next.cabinetObstacles !== false;
     return next;
   }
   function saveLocalProject() {
@@ -236,6 +237,7 @@
       else element.value = value;
     }
     $('frequency').value = state.frequency; $('frequency-value').textContent = state.frequency + ' Hz';
+    $('cabinet-obstacles').checked = state.cabinetObstacles !== false;
     $('mic-enabled').checked = state.microphone.enabled;
     writeLength('slice', state.slice); $('slice').max = displayLength(state.room.z, 'slice');
     const select = $('box-select');
@@ -324,6 +326,7 @@
       box.emitters[emitterSelected].face = $('emitter-face').value;
     }
     next.frequency = $('frequency').valueAsNumber;
+    next.cabinetObstacles = $('cabinet-obstacles').checked;
     next.microphone.enabled = $('mic-enabled').checked;
     next.slice = readLength('slice', next.slice);
     if ($('room-shape').value !== state.room.shape) next.room = RoomShape.preset(next.room, $('room-shape').value);
@@ -395,7 +398,10 @@
         if (cancelled()) return;
         map = result;
         const grid = map.nx + ' × ' + map.ny + (volume ? ' × ' + map.nz : '');
-        const model = map.method ? map.method + ' · ' + map.cells + ' cellules · pas ' + map.spacing.map(v => Math.round(v * 1000)).join(' × ') + ' mm · résidu ' + map.residual.toExponential(1)
+        const model = map.method ? map.method + (map.cabinetObstacles ? ' · coffrets rigides' : '') + ' · ' + map.cells + ' cellules · pas maximal ' + map.spacing.map(v => Math.round(v * 1000)).join(' × ') + ' mm · résidu ' + map.residual.toExponential(1)
+          + (map.cabinetObstacles ? ' · air maillé : ' + map.airVolume.toFixed(2) + ' m³ · coffrets maillés : ' + map.occupiedVolume.toFixed(3) + ' m³'
+            + (map.cabinetVolumeError > .15 ? ' · attention : volume des coffrets approximé à plus de 15 %' : '')
+            + (map.overlappingCabinets ? ' · attention : coffrets superposés, volumes réunis' : '') : '')
           + (343 / state.frequency / Math.max(...map.spacing) < 6 ? ' · attention : grille grossière pour cette fréquence' : '') : map.modes + ' modes';
         $('calculation-status').textContent = model + ' · ' + state.boxes.reduce((sum, b) => sum + b.emitters.length, 0) + ' surface(s) émissive(s) · ' + (volume ? 'volume 3D' : 'coupe horizontale') + ' · grille ' + grid + ' · maximum du ' + (volume ? 'volume' : 'plan') + ' = 0 dB';
       } catch (error) {
@@ -467,7 +473,7 @@
     g.beginPath(); g.moveTo(x(state.frequency), 25); g.lineTo(x(state.frequency), 235); g.stroke(); g.setLineDash([]);
   }
   function scheduleMeasurement() {
-    const key = JSON.stringify([state.room, state.boxes, state.microphone]);
+    const key = JSON.stringify([state.room, state.boxes, state.microphone, state.cabinetObstacles]);
     if (key === measurementKey) { drawMicrophoneCurve(); return; }
     measurementKey = key; clearTimeout(measurementTimer);
     $('mic-progress').hidden = true; $('mic-progress').value = 0;
@@ -489,7 +495,8 @@
         });
         if (cancelled()) return;
         measuredCurve = curve;
-        $('mic-status').textContent = curve.length + ' points · pas 1 Hz · maximum de la courbe = 0 dB · ' + (RoomShape.irregular(snapshot.room) ? 'volumes finis 3D' : 'modèle modal');
+        $('mic-status').textContent = curve.length + ' points · pas 1 Hz · maximum de la courbe = 0 dB · ' + (Acoustics.usesNumerical(snapshot) ? 'volumes finis 3D' : 'modèle modal')
+          + (snapshot.cabinetObstacles !== false ? ' · coffrets rigides' : '');
       } catch (error) {
         if (cancelled()) return;
         $('mic-progress').hidden = true; $('mic-progress').value = 0;
@@ -572,9 +579,12 @@
     ctx.lineWidth = 1;
     hitFaces = [];
     const facesToDraw = [];
+    const xEdges = map && (map.xEdges || Array.from({ length: map.nx + 1 }, (_, i) => i * r.x / map.nx));
+    const yEdges = map && (map.yEdges || Array.from({ length: map.ny + 1 }, (_, i) => i * r.y / map.ny));
+    const zEdges = map && (map.zEdges || Array.from({ length: map.nz + 1 }, (_, i) => i * r.z / map.nz));
     if (map && map.nz === 1) {
       for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
-        const x0 = i * r.x / map.nx, x1 = (i + 1) * r.x / map.nx, y0 = j * r.y / map.ny, y1 = (j + 1) * r.y / map.ny;
+        const x0 = xEdges[i], x1 = xEdges[i + 1], y0 = yEdges[j], y1 = yEdges[j + 1];
         const value = map.values[j * map.nx + i]; if (value === null) continue;
         const shade = color(value);
         for (const patch of RoomShape.patches(r, x0, y0, x1, y1, map.heights[0]))
@@ -582,11 +592,11 @@
       }
     }
     if (map && map.nz > 1) {
-      const dx = r.x / map.nx, dy = r.y / map.ny, dz = r.z / map.nz;
       const opacity = $('volume-opacity').valueAsNumber / 100;
       for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
         const value = map.values[(k * map.ny + j) * map.nx + i]; if (value === null) continue;
-        const x = i * dx, y = j * dy, z = k * dz, X = x + dx, Y = y + dy, Z = z + dz;
+        const x = xEdges[i], y = yEdges[j], z = zEdges[k], X = xEdges[i + 1], Y = yEdges[j + 1], Z = zEdges[k + 1];
+        const dx = X - x, dy = Y - y, dz = Z - z;
         const faces = [];
         if (r.shape === 'polygon') for (const patch of RoomShape.patches(r, x, y, X, Y, z, Z)) {
           faces.push(patch.map(([a, b]) => pt(a, b, elevation >= 0 ? Math.min(Z, RoomShape.ceiling(r, a)) : z)));
@@ -930,6 +940,7 @@
     draw();
   });
   Object.keys(fields).concat(['frequency', 'slice']).forEach(id => $(id).addEventListener('input', commit));
+  $('cabinet-obstacles').addEventListener('change', commit);
   for (const id of ['room-shape', 'room-roof']) $(id).addEventListener('change', () => { updateShapeControls(); commit(); });
   ['emitter-face', 'emitter-diameter'].forEach(id => $(id).addEventListener('change', () => { if (commit()) fill(); }));
   $('emitter-select').addEventListener('change', () => {

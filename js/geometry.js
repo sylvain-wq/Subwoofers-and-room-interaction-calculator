@@ -23,6 +23,32 @@
     if (face === 'right') return world(box, box.w, u, v);
     return world(box, u, v, face === 'top' ? box.h : 0);
   }
+  function local(box, point) {
+    const a = angle(box) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    const x = point[0] - box.x - box.w / 2, y = point[1] - box.y - box.d / 2;
+    return [c * x + s * y + box.w / 2, -s * x + c * y + box.d / 2, point[2] - box.z];
+  }
+  function containsPoint(box, point, inset = 0) {
+    return local(box, point).every((v, i) => v > inset && v < [box.w, box.d, box.h][i] - inset);
+  }
+  function crossesBox(box, start, end) {
+    const a = local(box, start), b = local(box, end), sizes = [box.w, box.d, box.h], epsilon = 1e-9;
+    let low = 0, high = 1;
+    for (let i = 0; i < 3; i++) {
+      const delta = b[i] - a[i];
+      if (Math.abs(delta) < 1e-14) { if (a[i] <= epsilon || a[i] >= sizes[i] - epsilon) return false; }
+      else {
+        const p = (epsilon - a[i]) / delta, q = (sizes[i] - epsilon - a[i]) / delta;
+        low = Math.max(low, Math.min(p, q)); high = Math.min(high, Math.max(p, q));
+        if (high <= low) return false;
+      }
+    }
+    return high - low > 1e-10 && high > 1e-8 && low < 1 - 1e-8;
+  }
+  function faceNormal(box, face) {
+    const a = angle(box) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return { front: [s, -c, 0], back: [-s, c, 0], left: [-c, -s, 0], right: [c, s, 0], top: [0, 0, 1], bottom: [0, 0, -1] }[face];
+  }
   function faceCorners(box, face) {
     const [w, h] = faceSize(box, face);
     return [[0, 0], [w, 0], [w, h], [0, h]].map(([u, v]) => facePoint(box, face, u, v));
@@ -49,16 +75,16 @@
     const result = [];
     for (const e of emitters(box)) {
       const area = Math.pow(e.diameter / 12, 2);
-      const center = facePoint(box, e.face, e.x, e.z);
-      result.push({ point: center, weight: area / 4 });
+      const center = facePoint(box, e.face, e.x, e.z), normal = faceNormal(box, e.face);
+      result.push({ point: center, weight: area / 4, normal });
       // Seven-point disk quadrature: exact second moments, normalized to disk area.
       const radius = e.diameter * .0254 / 2 * Math.sqrt(2 / 3);
       for (let i = 0; i < 6; i++) {
         const a = i * Math.PI / 3;
-        result.push({ point: facePoint(box, e.face, e.x + radius * Math.cos(a), e.z + radius * Math.sin(a)), weight: area / 8 });
+        result.push({ point: facePoint(box, e.face, e.x + radius * Math.cos(a), e.z + radius * Math.sin(a)), weight: area / 8, normal });
       }
     }
     return result;
   }
-  root.RoomGeometry = { faces, faceNames, emitters, angle, world, faceSize, facePoint, faceCorners, bounds, clampPosition, disk, sourceSamples };
+  root.RoomGeometry = { faces, faceNames, emitters, angle, world, local, containsPoint, crossesBox, faceNormal, faceSize, facePoint, faceCorners, bounds, clampPosition, disk, sourceSamples };
 })(globalThis);

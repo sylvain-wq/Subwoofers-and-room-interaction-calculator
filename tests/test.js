@@ -13,9 +13,54 @@
     catch (error) { failures++; lines.push('ÉCHEC : ' + name + ' — ' + error.message); }
   }
   function scene() {
-    return { version: 1, room: { x: 4, y: 5, z: 2.6, q: 20 }, frequency: 50, slice: 1.2,
+    return { version: 1, cabinetObstacles: false, room: { x: 4, y: 5, z: 2.6, q: 20 }, frequency: 50, slice: 1.2,
       boxes: [{ w: .5, d: .5, h: .5, x: 1.75, y: 0, z: 0, driver: { x: .25, z: .25, fc: 35, q: .71, gain: 0, delay: 0, invert: false } }] };
   }
+  function rigidScene() {
+    const s = scene(); s.version = 2; s.cabinetObstacles = true;
+    s.room = RoomShape.normalize({ x: 3, y: 3, z: 2.4, q: 20 });
+    s.boxes[0].x = 1.25; s.boxes[0].y = .25;
+    s.boxes[0].driver.response = SubResponse.flat();
+    s.boxes[0].emitters = [{ face: 'front', x: .25, z: .25, diameter: 12 }];
+    return s;
+  }
+  test('coffrets rigides : volume d’air, empilement et union des chevauchements', () => {
+    const s = rigidScene(), box = s.boxes[0], volume = s.room.x * s.room.y * s.room.z;
+    let mesh = NumericalAcoustics.grid(s.room, s.boxes);
+    assert(near(mesh.occupiedVolume, .125, 1e-10) && near(mesh.airVolume, volume - .125, 1e-9), 'volume du coffret non retiré exactement');
+    s.boxes.push({ ...box, z: .5 }); mesh = NumericalAcoustics.grid(s.room, s.boxes);
+    assert(near(mesh.occupiedVolume, .25, 1e-10) && !mesh.overlap, 'contact des coffrets empilés compté comme une intersection');
+    s.boxes[1] = { ...box, x: box.x + .25 }; mesh = NumericalAcoustics.grid(s.room, s.boxes);
+    assert(near(mesh.occupiedVolume, .1875, 1e-10) && mesh.overlap, 'intersection soustraite deux fois');
+  });
+  test('coffrets rigides : flux nul des parois et réciprocité sur grille non uniforme', () => {
+    const s = rigidScene(), mesh = NumericalAcoustics.grid(s.room, s.boxes);
+    assert(mesh.edges[0].some((v, i, a) => i > 1 && Math.abs((v - a[i - 1]) - (a[i - 1] - a[i - 2])) > .01), 'raffinement local absent');
+    mesh.cells.forEach((_, i) => {
+      let constant = mesh.stiffness[i] * Math.sqrt(mesh.volumes[i]);
+      for (let d = 0; d < 6; d++) {
+        const other = mesh.neighbors[6 * i + d]; if (other < 0) continue;
+        const reverse = d % 2 ? d - 1 : d + 1;
+        assert(mesh.neighbors[6 * other + reverse] === i && near(mesh.weights[6 * i + d], mesh.weights[6 * other + reverse], 1e-10), 'couplage non réciproque');
+        constant -= mesh.weights[6 * i + d] * Math.sqrt(mesh.volumes[other]);
+      }
+      assert(Math.abs(constant) < 1e-10, 'pression constante générant un flux aux parois');
+    });
+  });
+  test('coffret tourné : masque solide et aucune liaison traversante', () => {
+    const s = rigidScene(), box = s.boxes[0]; box.angle = 45;
+    const mesh = NumericalAcoustics.grid(s.room, s.boxes);
+    assert(mesh.volumeError < .15 && mesh.occupiedVolume > 0, 'volume tourné trop mal représenté');
+    mesh.positions.forEach((point, i) => {
+      assert(!RoomGeometry.containsPoint(box, point), 'cellule d’air dans le solide');
+      for (let d = 0; d < 6; d++) {
+        const other = mesh.neighbors[6 * i + d];
+        assert(other < 0 || !RoomGeometry.crossesBox(box, point, mesh.positions[other]), 'transmission au travers du coffret');
+      }
+    });
+    const center = RoomGeometry.world(box, .25, .25, .25);
+    assert(RoomGeometry.crossesBox(box, [0, center[1], center[2]], [3, center[1], center[2]]), 'intersection du coffret tourné ignorée');
+  });
   test('réponse scellée : amplitude Qtc à Fc et inversion', () => {
     const d = scene().boxes[0].driver;
     const a = Acoustics.response(d, d.fc);
@@ -572,6 +617,8 @@
       canvas.dispatchEvent(new win.PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: rect.left + x * rect.width / canvas.width, clientY: rect.top + y * rect.height / canvas.height, ...options }));
     }
     test('interface : anglais par défaut et français disponible', () => {
+      assert(el('cabinet-obstacles').checked, 'nouveau modèle des coffrets non activé par défaut');
+      el('cabinet-obstacles').checked = false; el('cabinet-obstacles').dispatchEvent(new win.Event('change', { bubbles: true }));
       assert(doc.documentElement.lang === 'en' && el('language-toggle').textContent === 'Français', 'anglais non sélectionné par défaut');
       assert(el('rotate-array').textContent === 'Rotate array by 90°' && /response preview/.test(el('response-preview').getAttribute('aria-label')), 'nouveaux contrôles non traduits');
       win.I18n.setLanguage('fr');
@@ -1925,6 +1972,104 @@
           fieldUnit('mic-x', 'm'); assert(el('mic-x').value === '1.049', 'trop de décimales en m');
           changeUnit('in'); assert(el('mic-x').value.split('.')[1].length <= 2, 'trop de décimales en pouces');
           assert(JSON.stringify((await savedProject()).microphone) === JSON.stringify(configured.microphone), 'affichage arrondi altérant le JSON');
+        } finally { await upload(JSON.stringify(backup)); }
+      });
+      await testAsync('coffrets rigides : bande complète, masque intérieur et symétrie à Q élevé', async () => {
+        const s = rigidScene(); s.room.q = 100; s.slice = .25;
+        for (const frequency of [15, 100, 200]) {
+          s.frequency = frequency; const map = await Acoustics.calculateVolume(s);
+          assert(map.cabinetObstacles && near(map.occupiedVolume, .125, 1e-10) && map.residual <= 1e-5, 'modèle solide absent ou solveur imprécis');
+          for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
+            const point = [(map.xEdges[i] + map.xEdges[i + 1]) / 2, (map.yEdges[j] + map.yEdges[j + 1]) / 2, map.heights[k]];
+            const a = map.values[(k * map.ny + j) * map.nx + i], b = map.values[(k * map.ny + j) * map.nx + map.nx - 1 - i];
+            assert((a === null) === RoomGeometry.containsPoint(s.boxes[0], point), 'masque du coffret incorrect');
+            assert(a === null ? b === null : b !== null && near(a, b, .02), 'symétrie perdue');
+          }
+        }
+        const slice = await Acoustics.calculate(s);
+        assert(slice.values.some(v => v === null) && slice.values.some(Number.isFinite), 'coupe montrant de l’air dans le coffret');
+      });
+      await testAsync('coffrets rigides : conservation du débit et pression moyenne du volume d’air', async () => {
+        const s = rigidScene(); s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
+        s.boxes[0].x = .2; s.boxes[0].y = .35;
+        const mesh = NumericalAcoustics.grid(s.room, s.boxes), prepared = NumericalAcoustics.prepare(s);
+        let re = 0, im = 0;
+        for (let i = 0; i < mesh.cells.length; i++) {
+          const [x, y, z] = mesh.positions[i], p = await prepared(15, { x, y, z });
+          re += p.re * mesh.volumes[i]; im += p.im * mesh.volumes[i];
+        }
+        const wave = (2 * Math.PI * 15 / 343) ** 2, loss = wave / s.room.q, denominator = wave * wave + loss * loss;
+        const expected = [-wave / denominator, -loss / denominator];
+        assert(Math.hypot(re - expected[0], im - expected[1]) / Math.hypot(...expected) < 1e-4, 'pression intégrée incompatible avec le débit injecté et les parois rigides');
+      });
+      await testAsync('coffrets rigides : effet acoustique à source et réponse inchangées', async () => {
+        const s = rigidScene(), box = s.boxes[0], point = { x: 1.5, y: 2.7, z: .8 };
+        Object.assign(box, { w: 1.4, h: 1.2, x: .8 }); Object.assign(box.emitters[0], { x: .7, z: .6 });
+        s.frequency = 100;
+        const before = RoomGeometry.sourceSamples(box), a = await Acoustics.pressure(s, point);
+        box.d = 1.5;
+        assert(JSON.stringify(before) === JSON.stringify(RoomGeometry.sourceSamples(box)), 'source déplacée par le test');
+        const b = await Acoustics.pressure(s, point);
+        assert(Math.hypot(a.re - b.re, a.im - b.im) / Math.hypot(a.re, a.im) > .01, 'volume du coffret sans effet sur la pression');
+        s.cabinetObstacles = false; const c = Acoustics.pressure(s, point); box.d = .5; const d = Acoustics.pressure(s, point);
+        assert(near(c.re, d.re, 1e-12) && near(c.im, d.im, 1e-12), 'modèle de référence modifié par le volume du coffret');
+      });
+      await testAsync('coffrets rigides : pièce en L sous toit incliné à 200 Hz', async () => {
+        const s = rigidScene();
+        s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 100, shape: 'l', notchX: .6, notchY: .6, roof: 'gable', eaveZ: 1.2 });
+        s.boxes[0].x = .2; s.boxes[0].y = .2; s.frequency = 200;
+        const map = await Acoustics.calculateVolume(s);
+        assert(map.cabinetObstacles && map.residual <= 1e-7 && near(map.occupiedVolume, .125, 1e-10), 'coffret et géométrie de pièce non combinés');
+        assert(map.values.some(v => v === null) && map.values.filter(v => v !== null).every(Number.isFinite), 'masque ou solution sous toit invalide');
+      });
+      await testAsync('coffrets rigides : six faces tournées, émetteurs obstrués et microphone intérieur', async () => {
+        const s = rigidScene(), box = s.boxes[0], point = { x: .5, y: 2.5, z: 1.1 };
+        box.y = .8; box.z = .5; box.angle = 37;
+        for (const face of RoomGeometry.faces) {
+          box.emitters[0].face = face;
+          const p = await Acoustics.pressure(s, point);
+          assert(Number.isFinite(p.re) && Number.isFinite(p.im) && p.residual <= 1e-5, 'face non résolue : ' + face);
+        }
+        box.angle = 0; box.z = 0;
+        let blocked = false; try { await Acoustics.pressure(s, point); } catch (e) { blocked = /obstrué/.test(e.message); }
+        assert(blocked, 'haut-parleur inférieur rayonnant à travers le plancher');
+        box.emitters[0].face = 'front'; box.y = 0;
+        blocked = false; try { await Acoustics.pressure(s, point); } catch (e) { blocked = /obstrué/.test(e.message); }
+        assert(blocked, 'haut-parleur avant rayonnant à travers le mur');
+        box.y = .5; s.boxes.push({ ...box, y: 0 });
+        blocked = false; try { await Acoustics.pressure(s, point); } catch (e) { blocked = /obstrué/.test(e.message); }
+        assert(blocked, 'haut-parleur rayonnant à travers le caisson adjacent');
+        s.boxes.pop();
+        let inside = false; try { await Acoustics.pressure(s, { x: 1.5, y: .75, z: .25 }); } catch (e) { inside = /intérieur d’un coffret/.test(e.message); }
+        assert(inside, 'microphone admis dans le solide');
+        const above = await Acoustics.pressure(s, { x: 1.5, y: .75, z: 1.2 });
+        assert(Number.isFinite(above.re), 'air au-dessus du caisson traité comme un solide');
+      });
+      await testAsync('coffrets rigides : annulation globale et troisième source active', async () => {
+        const s = rigidScene(), opposite = JSON.parse(JSON.stringify(s.boxes[0])); opposite.driver.invert = true; s.boxes.push(opposite);
+        let cancelled = false; try { await Acoustics.calculate(s); } catch (e) { cancelled = /sources se compensent/.test(e.message); }
+        assert(cancelled, 'champ annulé remplacé par du bruit numérique');
+        const third = JSON.parse(JSON.stringify(s.boxes[0])); third.y = 1.5; s.boxes.push(third);
+        const point = { x: .7, y: 2, z: 1.2 }, all = await Acoustics.pressure(s, point);
+        const alone = await Acoustics.pressure({ ...s, boxes: [third] }, point);
+        assert(Number.isFinite(all.re) && Number.isFinite(alone.re), 'deux premières sources annulées rejetant la troisième source active');
+      });
+      await testAsync('interface : modèle rigide, référence rapide et sauvegarde du choix', async () => {
+        const backup = await savedProject();
+        try {
+          await upload(JSON.stringify(rigidScene()));
+          assert(el('cabinet-obstacles').checked && (await savedProject()).cabinetObstacles === true, 'option rigide absente du formulaire ou du JSON');
+          await new Promise((resolve, reject) => {
+            const start = performance.now(), check = () => {
+              const status = el('calculation-status').textContent;
+              if (/coffrets maillés/.test(status)) resolve();
+              else if (!el('error').hidden || performance.now() - start > 20000) reject(new Error(el('error').textContent || status));
+              else setTimeout(check, 50);
+            }; check();
+          });
+          assert(/0.125 m³/.test(el('calculation-status').textContent), 'volume solide absent du diagnostic');
+          el('cabinet-obstacles').checked = false; el('cabinet-obstacles').dispatchEvent(new win.Event('change', { bubbles: true }));
+          assert((await savedProject()).cabinetObstacles === false, 'mode de référence non sauvegardé');
         } finally { await upload(JSON.stringify(backup)); }
       });
       await testAsync('polygone : solveur, masque extérieur et réutilisation précise entre fréquences', async () => {

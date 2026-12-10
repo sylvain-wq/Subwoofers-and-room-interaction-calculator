@@ -6,6 +6,7 @@
   const CUTOFF = 1.6 * frequencyRange.max;
   const NX = 32;
   const NY = 24;
+  const usesNumerical = s => s.cabinetObstacles !== false || RoomShape.irregular(s.room);
 
   function validate(s, formatLength) {
     function number(value, min, max, name) {
@@ -18,6 +19,7 @@
       }
     }
     if (!s || typeof s !== 'object' || !s.room || !Array.isArray(s.boxes)) throw new Error('Format de projet invalide.');
+    if (s.cabinetObstacles !== undefined && typeof s.cabinetObstacles !== 'boolean') throw new Error('Modèle des coffrets : option invalide.');
     const r = s.room;
     length(r.x, 2, 15, 'Largeur de pièce', 'room-x'); length(r.y, 2, 15, 'Profondeur de pièce', 'room-y');
     length(r.z, 1.8, 8, 'Hauteur de pièce', 'room-z'); number(r.q, 2, 100, 'Q modal');
@@ -124,29 +126,31 @@
   function calculate(s, cancelled) {
     validate(s);
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
-    if (RoomShape.irregular(s.room)) return NumericalAcoustics.calculate(s, false, cancelled);
+    if (usesNumerical(s)) return NumericalAcoustics.calculate(s, false, cancelled);
     return calculateGrid(s, NX, NY, [s.slice]);
   }
   function calculateVolume(s, cancelled) {
     validate(s);
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
-    if (RoomShape.irregular(s.room)) return NumericalAcoustics.calculate(s, true, cancelled);
+    if (usesNumerical(s)) return NumericalAcoustics.calculate(s, true, cancelled);
     return calculateGrid(s, 20, 16, Array.from({ length: 12 }, (_, i) => (i + .5) * s.room.z / 12));
   }
   function validateMeasurement(s, point, cancelled) {
     validate(s);
     if (!point || !['x', 'y', 'z'].every(key => typeof point[key] === 'number' && Number.isFinite(point[key]))
       || !RoomShape.inside(RoomShape.normalize(s.room), point.x, point.y, point.z)) throw new Error('Microphone : position de mesure hors de la pièce.');
+    if (s.cabinetObstacles !== false && s.boxes.some(box => RoomGeometry.containsPoint(box, [point.x, point.y, point.z], 1e-9)))
+      throw new Error('Microphone : la capsule est à l’intérieur d’un coffret. Déplacez le microphone.');
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour mesurer une réponse.');
     if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
   }
   function pressure(s, point, cancelled = () => false) {
     validateMeasurement(s, point, cancelled);
-    return RoomShape.irregular(s.room) ? NumericalAcoustics.calculate(s, false, cancelled, point) : calculateGrid(s, 1, 1, [point.z], point);
+    return usesNumerical(s) ? NumericalAcoustics.calculate(s, false, cancelled, point) : calculateGrid(s, 1, 1, [point.z], point);
   }
   async function measureResponse(s, point, cancelled = () => false, progress = () => {}) {
     validateMeasurement(s, point, cancelled);
-    const numerical = RoomShape.irregular(s.room) ? NumericalAcoustics.prepare(s) : null;
+    const numerical = usesNumerical(s) ? NumericalAcoustics.prepare(s) : null;
     const samples = [], total = (frequencyRange.max - frequencyRange.min) / frequencyRange.step + 1;
     for (let frequency = frequencyRange.min; frequency <= frequencyRange.max; frequency += frequencyRange.step) {
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
@@ -160,5 +164,5 @@
     if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul au microphone : vérifiez les niveaux et les polarités des subs.');
     return samples.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / maximum, 1e-12)) }));
   }
-  root.Acoustics = { frequencyRange, validate, response, calculate, calculateVolume, pressure, measureResponse };
+  root.Acoustics = { frequencyRange, usesNumerical, validate, response, calculate, calculateVolume, pressure, measureResponse };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
