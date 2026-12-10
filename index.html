@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=integrated-placement-v1">
+  <link rel="stylesheet" href="css/style.css?v=local-persistence-v1">
 </head>
 <body>
   <header class="header">
@@ -41,7 +41,7 @@
   <main class="layout">
     <aside class="panel configurator">
       <h2>Scène</h2>
-      <p class="info">Cliquez sur l’icône d’un sub pour le sélectionner ; le crayon ouvre ses réglages. Dans la vue, glissez son corps pour le déplacer et son anneau pour le tourner.</p>
+      <p class="info">Cliquez sur l’icône d’un sub pour le sélectionner ; le crayon ouvre ses réglages. Dans la vue, glissez son corps pour le déplacer, sa ligne de direction ou sa boule pour le tourner.</p>
       <div id="error" class="error" role="alert" hidden></div>
       <fieldset class="unit-toggle">
         <legend>Système de mesure</legend>
@@ -154,6 +154,8 @@
       <section>
         <h3>Projet</h3>
         <div class="buttons"><button type="button" id="save" class="secondary">Enregistrer JSON</button><button type="button" id="open" class="secondary">Ouvrir JSON</button><input id="load" type="file" accept=".json,application/json" hidden></div>
+        <small id="storage-status" role="status">Sauvegarde automatique locale après modification. Gardez aussi une copie JSON.</small>
+        <small id="mouse-storage-status" role="status" hidden></small>
         <small>Enregistrez votre configuration pour la retrouver plus tard. Aucun fichier n'est envoyé sur Internet.</small>
       </section>
     </aside>
@@ -184,8 +186,6 @@
               <input type="radio" name="placement-tool" value="move" checked>
               <input type="radio" name="placement-tool" value="raise">
             </fieldset>
-            <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
-            <input id="sub-height" type="range" min="0" step="0.001" value="0">
             <div id="array-spacing-controls" hidden>
               <label>Alignement de l’array<select id="array-axis"><option value="x">Horizontal X</option><option value="y">Horizontal Y</option><option value="z">Vertical Z</option></select></label>
               <label for="array-spacing">Espacement automatique <output id="array-spacing-value"></output></label>
@@ -201,6 +201,10 @@
             </div>
             <small>Hauteur et rotation s'appliquent au sub ou à son array. Les murs et le toit limitent les mouvements.</small>
           </div>
+        </div>
+        <div id="sub-height-control" class="sub-height-control" hidden>
+          <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
+          <input id="sub-height" type="range" min="0" step="0.001" value="0">
         </div>
         <div class="canvas-wrap">
           <canvas id="scene" width="1000" height="700" tabindex="0" aria-label="Vue 3D de la pièce et carte sonore"></canvas>
@@ -247,7 +251,7 @@
       <p class="status" data-room-adjustment role="status" hidden></p>
       <small>Cube en haut à droite : cliquez sur une face pour l'aligner, sur une flèche pour pivoter de 45°, ou sur Perspective pour revenir à la vue oblique.</small>
       <p class="canvas-help">Sub sélectionné et déverrouillé : flèches du clavier pour déplacer de 1 cm (Maj : 10 cm), selon la vue. Face, Gauche, Droite ou outil Monter / descendre : ↑ / ↓ règlent la hauteur. Suppr / Del supprime le sub sélectionné, même le dernier ; cliquer dans le vide désactive ces raccourcis.</p>
-      <p class="canvas-help">Sub sélectionné : glissez son corps pour le déplacer ou son anneau pour le tourner par crans de 15°, sans changer de mode. Maj + glissement règle la hauteur. Cliquez dans le vide pour désélectionner. Ctrl + glissement tourne uniquement la vue. Molette : zoom ; bouton central : panoramique.</p>
+      <p class="canvas-help">Sub sélectionné : glissez son corps pour le déplacer, sa ligne de direction ou sa boule pour le tourner par crans de 15°, sans changer de mode. Maj + glissement règle la hauteur. Cliquez dans le vide pour désélectionner. Ctrl + glissement tourne uniquement la vue. Molette : zoom ; bouton central : panoramique.</p>
       <p class="canvas-help">Chaque nouveau sub ou copie part du sol. Déplacer un sub horizontalement remet sa hauteur au sol, sauf s'il est placé sur un autre sub : il se centre alors dessus. Vous pouvez ensuite réajuster sa hauteur. Un array reste solidaire et son élément le plus bas revient au sol. L’espacement automatique aligne les membres selon X, Y ou Z, dans les limites de la pièce.</p>
       <div class="legend"><span>Creux ≤ −30 dB</span><div class="gradient"></div><span>Maximum 0 dB</span></div>
       <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
@@ -357,7 +361,7 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=integrated-placement-v1"></script>
+  <script src="js/i18n.js?v=local-persistence-v1"></script>
   <script src="js/geometry.js"></script>
   <script src="js/room-shapes.js?v=split-edge-v1"></script>
   <script src="js/assemblies.js?v=floor-placement-v1"></script>
@@ -366,8 +370,8 @@
   <script src="js/acoustics.js?v=frequency-200-v1"></script>
   <script src="js/editors.js?v=split-edge-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=integrated-placement-v1"></script>
-  <script src="js/mouse.js"></script>
+  <script src="js/app.js?v=local-persistence-v1"></script>
+  <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>
 </html>

@@ -533,8 +533,29 @@
       assert(exceeded.some(box => !RoomShape.containsBox(room, box)), 'maximum arbitraire au lieu de la limite réelle');
     }
   });
+  function memoryStorage() {
+    const values = new Map();
+    return { getItem: key => values.has(key) ? values.get(key) : null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key) };
+  }
+  const fixtureStores = new Map();
+  let fixtureId = 0;
+  window.testStorageFor = id => fixtureStores.get(id);
+  const applicationMarkup = fetch('../index.html').then(response => {
+    if (!response.ok) throw new Error('Application de test indisponible : ' + response.status);
+    return response.text();
+  });
+  async function loadApplication(target, storage) {
+    if (target.dataset.storageId) fixtureStores.delete(target.dataset.storageId);
+    const id = String(++fixtureId); target.dataset.storageId = id; fixtureStores.set(id, storage);
+    const markup = await applicationMarkup;
+    await new Promise(resolve => {
+      target.addEventListener('load', resolve, { once: true });
+      target.srcdoc = markup.replace('<head>', '<head><base href="' + new URL('../', location.href).href + '"><script>Object.defineProperty(window,"localStorage",{value:parent.testStorageFor("' + id + '")});</script>');
+    });
+  }
   const frame = document.getElementById('app');
   frame.addEventListener('load', () => {
+    if (!frame.contentDocument.getElementById('scene')) return;
     const doc = frame.contentDocument, win = frame.contentWindow;
     const el = id => doc.getElementById(id);
     const input = (id, value) => { el(id).value = value; el(id).dispatchEvent(new win.Event('input', { bubbles: true })); };
@@ -595,7 +616,7 @@
     });
     test('interface : volume 3D affiché par défaut', () => {
       assert(el('heatmap-mode').value === 'volume' && el('slice-control').hidden && !el('opacity-control').hidden, 'la coupe est encore le mode par défaut');
-      const scene = el('scene').getBoundingClientRect(), camera = doc.querySelector('.camera-overlay').getBoundingClientRect();
+      const scene = doc.querySelector('.canvas-wrap').getBoundingClientRect(), camera = doc.querySelector('.camera-overlay').getBoundingClientRect();
       assert(camera.left >= scene.left && camera.top >= scene.top && camera.right <= scene.right && camera.bottom <= scene.bottom
         && scene.right - camera.right < 12 && scene.bottom - camera.bottom < 12, 'navigation hors du coin inférieur droit de la vue');
     });
@@ -1165,8 +1186,24 @@
       pointer(canvas, 'pointerdown', ...ringPoint(90)); pointer(canvas, 'pointermove', ...ringPoint(106));
       const beforeOrbit = canvas.toDataURL();
       pointer(canvas, 'pointermove', ...ringPoint(140), { ctrlKey: true }); pointer(canvas, 'pointerup', ...ringPoint(140), { ctrlKey: true });
-      assert(Number(el('box-angle').value) === 105 && canvas.toDataURL() !== beforeOrbit, 'Ctrl ne donne pas priorité à la caméra pendant la rotation par anneau');
+      assert(Number(el('box-angle').value) === 105 && canvas.toDataURL() !== beforeOrbit, 'Ctrl ne donne pas priorité à la caméra pendant la rotation par poignée');
       input('box-angle', 90); el('view-reset').click();
+    });
+    test('positionnement : ligne seule pour tourner, ancien cercle inactif et centre déplaçable', () => {
+      el('view-top').click();
+      const canvas = el('scene'), scale = 780 / 9, vertical = Math.hypot(.42, .86);
+      const radius = Math.max(Math.hypot(1, 1) / 2 + .15, 75 / scale);
+      const point = (angle, distance = radius) => [500 + (1.7 + distance * Math.sin(angle * Math.PI / 180) - 2) * scale,
+        355 + (1.7 - distance * Math.cos(angle * Math.PI / 180) - 2.5) * vertical * scale];
+      pointer(canvas, 'pointerdown', ...point(-90)); pointer(canvas, 'pointermove', ...point(-60)); pointer(canvas, 'pointerup', ...point(-60));
+      assert(el('sub-placement').hidden && Number(el('box-angle').value) === 90, 'ancien cercle encore interactif');
+      el('sub-list').querySelector('.sub-card').click();
+      pointer(canvas, 'pointerdown', ...point(90, radius / 2)); pointer(canvas, 'pointermove', ...point(105, radius / 2)); pointer(canvas, 'pointerup', ...point(105, radius / 2));
+      assert(Number(el('box-angle').value) === 105, 'ligne non utilisable pour tourner');
+      const center = point(0, 0);
+      pointer(canvas, 'pointerdown', ...center); pointer(canvas, 'pointermove', center[0] + 20, center[1]); pointer(canvas, 'pointerup', center[0] + 20, center[1]);
+      assert(Number(el('box-angle').value) === 105 && Number(el('box-x').value) !== 1200, 'centre du sub tournant au lieu de se déplacer');
+      input('box-x', 1200); input('box-y', 1200); input('box-angle', 90); el('view-reset').click();
     });
     test('positionnement : double-clic sélectionnant un autre caisson sans mode de rotation séparé', () => {
       el('add').click();
@@ -1387,6 +1424,8 @@
       input('box-x', 1200); el('view-reset').click();
     });
     test('hauteur visible : curseur dans toutes les vues et accès au glissement vertical', () => {
+      const rail = el('sub-height-control').getBoundingClientRect(), view = doc.querySelector('.canvas-wrap').getBoundingClientRect();
+      assert(!el('sub-height-control').hidden && rail.left >= view.right, 'curseur non placé à droite de la visualisation');
       el('view-top').click(); input('sub-height', .6);
       assert(Number(el('box-z').value) === 600 && /600 mm/.test(el('sub-height-value').textContent), 'curseur de hauteur sans effet');
       assert(Number(el('sub-height').max) === 2.1, 'limite du plafond incorrecte');
@@ -1480,11 +1519,12 @@
         el('response-file').dispatchEvent(new win.Event('change', { bubbles: true }));
         await read; await Promise.resolve();
       };
-      async function mouseFixture() {
+      async function mouseFixture(storage = memoryStorage()) {
         const fixture = document.createElement('iframe');
         fixture.width = 400; fixture.height = 320; fixture.title = 'Test de la souris';
         document.body.appendChild(fixture);
         const w = fixture.contentWindow, d = fixture.contentDocument;
+        Object.defineProperty(w, 'localStorage', { value: storage });
         d.documentElement.lang = 'fr';
         let hidden = false, now = 0, id = 0, random = .5;
         const timers = new Map();
@@ -1494,6 +1534,7 @@
         w.setTimeout = (callback, delay) => { const key = ++id; timers.set(key, { callback, at: now + delay }); return key; };
         w.clearTimeout = key => timers.delete(key);
         d.body.appendChild(el('audio-mouse').cloneNode(true));
+        const storageStatus = d.createElement('small'); storageStatus.id = 'mouse-storage-status'; storageStatus.hidden = true; d.body.appendChild(storageStatus);
         const modal = d.createElement('dialog'); d.body.appendChild(modal);
         const style = d.createElement('link');
         style.rel = 'stylesheet'; style.href = new URL('../css/style.css', location.href).href;
@@ -1546,29 +1587,90 @@
           }
         } finally { f.close(); }
       });
-      await testAsync('souris : 100 blagues bilingues sans répétition et temps de lecture proportionnel', async () => {
+      await testAsync('souris : 120 blagues bilingues sans répétition et temps de lecture proportionnel', async () => {
         const f = await mouseFixture(), french = new Set(), english = new Set();
         let shortest = Infinity, longest = 0, last;
         try {
-          for (let i = 0; i < 101; i++) {
+          for (let i = 0; i < 121; i++) {
             f.advance(f.next()); f.d.documentElement.lang = 'fr';
             f.button.click();
             const phrase = f.bubble.textContent, reading = f.next();
             assert(!f.bubble.hidden && f.host.dataset.phase === 'speaking', 'clic sans blague');
             assert(reading === Math.max(4000, 2000 + phrase.trim().split(/\s+/u).length * 350), 'temps de lecture incorrect');
-            if (i < 100) french.add(phrase);
+            if (i < 120) french.add(phrase);
             else assert(phrase !== last, 'répétition immédiate au renouvellement de la collection');
             last = phrase; shortest = Math.min(shortest, reading); longest = Math.max(longest, reading);
             f.button.click(); assert(f.bubble.textContent === phrase && f.next() === reading, 'double clic remplaçant la blague ou son délai');
             f.advance(reading - 1); assert(!f.bubble.hidden, 'bulle fermée avant la fin de lecture');
             f.d.documentElement.lang = 'en'; f.d.dispatchEvent(new f.w.Event('languagechange'));
-            if (i < 100) english.add(f.bubble.textContent);
+            if (i < 120) english.add(f.bubble.textContent);
             assert(f.bubble.textContent !== phrase && f.next() >= 4000, 'blague non traduite ou délai non renouvelé');
             f.advance(f.next()); assert(f.bubble.hidden && f.host.dataset.phase === 'fleeing', 'bulle persistante à la fin de lecture');
             f.advance(f.next());
           }
-          assert(french.size === 100 && english.size === 100 && longest > shortest, 'collection incomplète ou temps fixe');
+          assert(french.size === 120 && english.size === 120 && longest > shortest, 'collection incomplète ou temps fixe');
         } finally { f.close(); }
+      });
+      await testAsync('souris : historique repris après rechargement, stockage refusé signalé', async () => {
+        const storage = memoryStorage(), heard = new Set();
+        for (let i = 0; i < 3; i++) {
+          const f = await mouseFixture(storage);
+          try {
+            f.advance(f.next()); f.button.click();
+            assert(!heard.has(f.bubble.textContent), 'première blague répétée après rechargement');
+            heard.add(f.bubble.textContent);
+          } finally { f.close(); }
+        }
+        const blocked = memoryStorage(); blocked.setItem = () => { throw new Error('Storage blocked'); };
+        const f = await mouseFixture(blocked);
+        try {
+          f.advance(f.next()); f.button.click();
+          assert(!f.bubble.hidden && !f.d.getElementById('mouse-storage-status').hidden, 'échec du stockage masqué ou souris arrêtée');
+        } finally { f.close(); }
+      });
+      await testAsync('persistance : JSON restauré, modifications validées et annulation conservées', async () => {
+        const storage = memoryStorage(), key = 'subwoofer-room.project.v2', backup = await savedProject();
+        storage.setItem(key, JSON.stringify(backup));
+        const fixture = document.createElement('iframe'); document.body.appendChild(fixture);
+        try {
+          await loadApplication(fixture, storage);
+          let d = fixture.contentDocument, w = fixture.contentWindow;
+          assert(Number(d.getElementById('room-q').value) === backup.room.q && /restored/.test(d.getElementById('storage-status').textContent), 'projet local non restauré');
+          const frequency = d.getElementById('frequency'); frequency.value = 73; frequency.dispatchEvent(new w.Event('input', { bubbles: true }));
+          w.dispatchEvent(new w.Event('pagehide'));
+          let saved = JSON.parse(storage.getItem(key));
+          assert(saved.frequency === 73 && JSON.stringify(saved.boxes) === JSON.stringify(backup.boxes), 'dernière modification ou sources perdues');
+          d.getElementById('edit-room').click();
+          const q = d.getElementById('room-q'); q.value = 33; q.dispatchEvent(new w.Event('input', { bubbles: true }));
+          w.dispatchEvent(new w.Event('pagehide'));
+          assert(JSON.parse(storage.getItem(key)).room.q === backup.room.q, 'brouillon de fenêtre enregistré avant Appliquer');
+          d.getElementById('room-cancel').click();
+          await loadApplication(fixture, storage); d = fixture.contentDocument; w = fixture.contentWindow;
+          assert(Number(d.getElementById('frequency').value) === 73 && Number(d.getElementById('room-q').value) === backup.room.q, 'rechargement ou annulation non conservé');
+          d.getElementById('frequency').value = 74; d.getElementById('frequency').dispatchEvent(new w.Event('input', { bubbles: true }));
+          await new Promise(resolve => setTimeout(resolve, 350));
+          assert(JSON.parse(storage.getItem(key)).frequency === 74, 'sauvegarde automatique différée absente');
+        } finally { fixtureStores.delete(fixture.dataset.storageId); fixture.remove(); }
+      });
+      await testAsync('persistance : copie corrompue préservée et stockage refusé signalé', async () => {
+        const storage = memoryStorage(), key = 'subwoofer-room.project.v2';
+        storage.setItem(key, '{');
+        const fixture = document.createElement('iframe'); document.body.appendChild(fixture);
+        try {
+          await loadApplication(fixture, storage);
+          let d = fixture.contentDocument, w = fixture.contentWindow;
+          assert(/Unable to restore/.test(d.getElementById('storage-status').textContent), 'copie corrompue ignorée silencieusement');
+          d.getElementById('frequency').dispatchEvent(new w.Event('input', { bubbles: true })); w.dispatchEvent(new w.Event('pagehide'));
+          assert(storage.getItem(key) === '{', 'copie corrompue écrasée au démarrage ou à la lecture');
+          storage.removeItem(key);
+          storage.getItem = () => { throw new Error('Storage blocked'); };
+          storage.setItem = () => { throw new Error('Storage full'); };
+          await loadApplication(fixture, storage); d = fixture.contentDocument; w = fixture.contentWindow;
+          assert(/Storage blocked/.test(d.getElementById('storage-status').textContent), 'lecture refusée non signalée');
+          d.getElementById('frequency').value = 75; d.getElementById('frequency').dispatchEvent(new w.Event('input', { bubbles: true }));
+          w.dispatchEvent(new w.Event('pagehide'));
+          assert(/Storage full/.test(d.getElementById('storage-status').textContent) && d.getElementById('error').hidden, 'quota non signalé ou projet rendu inutilisable');
+        } finally { fixtureStores.delete(fixture.dataset.storageId); fixture.remove(); }
       });
       await testAsync('souris : pause en onglet masqué ou fenêtre ouverte et clavier indépendant', async () => {
         const f = await mouseFixture();
@@ -1879,5 +1981,8 @@
       results.textContent = lines.join('\n') + '\n\n' + (failures ? failures + ' échec(s)' : 'Tous les tests ont réussi.');
       document.body.dataset.result = failures ? 'failed' : 'passed';
     }, 500);
+  });
+  loadApplication(frame, memoryStorage()).catch(error => {
+    results.textContent = error.message; document.body.dataset.result = 'failed';
   });
 })();

@@ -100,11 +100,67 @@
     ["Ton sub est en mode clos. Mon buffet est en mode ouvert.", "Your sub is in sealed mode. My buffet is in open mode."],
     ["Le facteur d'amortissement est élevé. Celui de ma faim est presque nul.", "Your damping factor is high. The damping factor of my hunger is nearly zero."],
     ["J'ai fait une mesure en champ proche : mon museau était presque dans le brie.", "I took a near-field measurement: my nose was almost inside the brie."],
-    ["Je file à gauche ou à droite ? Ça dépend du canal qui mène à la cuisine.", "Should I run left or right? Whichever channel leads to the kitchen."]
+    ["Je file à gauche ou à droite ? Ça dépend du canal qui mène à la cuisine.", "Should I run left or right? Whichever channel leads to the kitchen."],
+    ["Moi, je n'entends pas de différence entre tes câbles. Mais les plus chers ont un délicieux goût de portefeuille.", "I can't hear a difference between your cables. But the expensive ones taste deliciously of wallet."],
+    ["Tu trouves le son meilleur depuis que tu connais le prix ? Essaie d'écouter la facture en stéréo.", "Does it sound better now that you know the price? Try listening to the invoice in stereo."],
+    ["J'ai caché les étiquettes de prix. Curieusement, tes oreilles demandent maintenant un indice.", "I hid the price tags. Funny how your ears suddenly want a hint."],
+    ["Ton câble promet des silences plus noirs. Le mien promet seulement de ne pas traverser le piège.", "Your cable promises blacker silence. Mine only promises not to lead through a mousetrap."],
+    ["Un support audiophile pour câble ? Enfin un pont de luxe pour mes promenades nocturnes.", "An audiophile cable riser? Finally, a luxury bridge for my midnight strolls."],
+    ["Tu as changé le câble USB et découvert un nouveau violoniste ? Vérifie quand même la liste des musiciens.", "Changed the USB cable and discovered another violinist? Better check the orchestra roster."],
+    ["Je propose un bouton Plus cher. Il ne change pas le signal, mais tu peux fermer les yeux avec conviction.", "I propose a More Expensive button. It doesn't change the signal, but you can close your eyes with conviction."],
+    ["Ton système est transparent ? Parfait, je pourrai voir le fromage à travers les enceintes.", "Your system is transparent? Great, I'll be able to see the cheese through the speakers."],
+    ["Tu as remplacé les fusibles pour élargir la scène sonore. Moi, j'aurais commencé par déplacer le fauteuil.", "You replaced the fuses to widen the soundstage. I'd have started by moving the chair."],
+    ["J'ai essayé le test à l'aveugle. Sans voir la marque, mon museau reconnaît toujours très bien le cheddar.", "I tried a blind test. Without seeing the brand, my nose still identifies cheddar perfectly."],
+    ["Tes câbles ont un sens de branchement. Mes oreilles, elles, aimeraient surtout connaître le chemin du frigo.", "Your cables have a preferred direction. My ears would rather know the direction of the fridge."],
+    ["Tu écoutes encore de la musique, ou tu surveilles si la cymbale justifie le financement ?", "Are you still enjoying the music, or checking whether the cymbal justifies the financing?"],
+    ["Tu parles d'un voile qui se lève. C'est peut-être simplement la poussière que tu as enlevée en changeant l'ampli.", "You say a veil has lifted. Maybe it's the dust you removed while changing the amplifier."],
+    ["J'ai mis une étiquette Édition référence sur mon fromage. Son bouquet vient de gagner trois adjectifs.", "I labeled my cheese Reference Edition. Its aroma just gained three adjectives."],
+    ["Un grave plus rapide ? J'espère qu'il ne dépassera pas le fromage avant mon arrivée.", "Faster bass? I hope it doesn't reach the cheese before I do."],
+    ["Ton vendeur entend une différence à chaque étage de prix. Ses oreilles ont un excellent sens des affaires.", "Your dealer hears a difference at every price level. Those ears have excellent business sense."],
+    ["Tu as acheté des pointes pour découpler les enceintes. Moi, je cherche encore les chaussons pour traverser le salon.", "You bought spikes to isolate the speakers. I'm still looking for slippers to cross the room."],
+    ["Tu dis que le nouveau câble ajoute de l'air. Ouvre la fenêtre : on pourra comparer les deux options.", "You say the new cable adds air. Open the window and we can compare the options."],
+    ["La meilleure amélioration de mon système ? J'ai arrêté de lire les forums pendant le refrain.", "My best system upgrade? I stopped reading forums during the chorus."],
+    ["Si le plaisir d'écoute suivait toujours le prix, mon frigo serait une salle de concert hors de prix.", "If listening pleasure always followed the price, my fridge would be a very expensive concert hall."]
   ];
   const host = document.getElementById('audio-mouse'), actor = document.getElementById('mouse-actor');
   const button = document.getElementById('mouse-button'), bubble = document.getElementById('mouse-joke');
   let timer = null, order = [], current = null, last = -1, returnFocus = null;
+  const historyKey = 'subwoofer-room.mouse.v1', storageStatus = document.getElementById('mouse-storage-status');
+  let historyError = '';
+  function showHistoryError(error) {
+    historyError = error.message;
+    storageStatus.hidden = false;
+    storageStatus.textContent = (english() ? 'Mouse history unavailable; jokes may repeat after a refresh: ' : 'Historique de la souris indisponible ; des blagues peuvent se répéter après rafraîchissement : ') + historyError;
+  }
+  function restoreHistory() {
+    try {
+      const text = localStorage.getItem(historyKey);
+      if (text === null) return;
+      const saved = JSON.parse(text);
+      if (!saved || saved.version !== 1 || !Number.isInteger(saved.size) || saved.size < 1 || saved.size > jokes.length
+        || !Number.isInteger(saved.last) || saved.last < -1 || saved.last >= saved.size || !Array.isArray(saved.order)
+        || saved.order.some(i => !Number.isInteger(i) || i < 0 || i >= saved.size || i === saved.last)
+        || new Set(saved.order).size !== saved.order.length) throw new Error('Invalid mouse history.');
+      last = saved.last; order = saved.order;
+      if (saved.size < jokes.length) {
+        order.push(...Array.from({ length: jokes.length - saved.size }, (_, i) => saved.size + i));
+        shuffle();
+      }
+    } catch (error) { showHistoryError(error); }
+  }
+  function saveHistory() {
+    try {
+      localStorage.setItem(historyKey, JSON.stringify({ version: 1, size: jokes.length, order, last }));
+      historyError = ''; storageStatus.hidden = true;
+    } catch (error) { showHistoryError(error); }
+  }
+  function shuffle() {
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    if (order.length > 1 && order[order.length - 1] === last) [order[0], order[order.length - 1]] = [order[order.length - 1], order[0]];
+  }
   const available = () => !document.hidden && !document.querySelector('dialog[open]');
   const english = () => document.documentElement.lang === 'en';
   function arm(callback, delay) {
@@ -159,18 +215,16 @@
   function translate() {
     button.setAttribute('aria-label', english() ? 'Catch the little green mouse!' : 'Attrape la petite souris verte !');
     if (host.dataset.phase === 'speaking') sayJoke();
+    if (historyError) showHistoryError({ message: historyError });
   }
   button.addEventListener('click', () => {
     if (host.dataset.phase !== 'peeking') return;
     if (!order.length) {
       order = jokes.map((_, i) => i);
-      for (let i = order.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [order[i], order[j]] = [order[j], order[i]];
-      }
-      if (order[order.length - 1] === last) [order[0], order[order.length - 1]] = [order[order.length - 1], order[0]];
+      shuffle();
     }
     last = order.pop(); current = jokes[last];
+    saveHistory();
     host.dataset.phase = 'speaking'; button.setAttribute('aria-disabled', 'true');
     button.setAttribute('aria-describedby', bubble.id); sayJoke();
   });
@@ -193,5 +247,5 @@
     actor.style.left = Math.max(16, Math.min(innerWidth - 40, parseFloat(actor.style.left))) + 'px';
     if (!bubble.hidden) positionBubble();
   });
-  translate(); schedule();
+  restoreHistory(); translate(); schedule();
 })();

@@ -83,10 +83,14 @@ small { display: block; font-size: .78rem; }
 .sub-card strong { display: block; font-size: .95rem; }
 .sub-card small { font-size: .65rem; overflow-wrap: anywhere; }
 .sub-edit { padding: 4px 6px; border-left: 0; border-radius: 0 5px 5px 0; }
-.viewer-stage { display: grid; grid-template-columns: 190px minmax(0, 1fr); grid-template-rows: min-content auto; column-gap: 12px; align-items: start; }
+.viewer-stage { display: grid; grid-template-columns: 190px minmax(0, 1fr) 54px; grid-template-rows: min-content auto; column-gap: 8px; align-items: start; }
 .viewer-tools { min-width: 0; grid-column: 1; grid-row: 1 / span 2; }
-.viewer-stage > .canvas-wrap { grid-column: 2; grid-row: 1; }
-.viewer-stage > .mic-response { grid-column: 2; grid-row: 2; }
+.viewer-stage > .canvas-wrap { grid-column: 2; grid-row: 1; min-height: 240px; }
+.viewer-stage > .mic-response { grid-column: 2 / span 2; grid-row: 2; }
+.sub-height-control { grid-column: 3; grid-row: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 2px; border: 1px solid var(--accent); border-radius: 5px; background: #1b2515; }
+.sub-height-control label { text-align: center; font-size: .65rem; margin: 0; overflow-wrap: anywhere; }
+.sub-height-control output { display: block; }
+#sub-height { writing-mode: vertical-lr; direction: rtl; flex: 1; min-height: 80px; max-height: 320px; width: 22px; accent-color: var(--accent); }
 .camera-overlay { position: absolute; right: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 5px; background: #111312eb; border: 1px solid var(--border); border-radius: 5px; }
 .camera-overlay .placement-tools { flex-direction: row; gap: 8px; margin: 0 0 4px; padding: 0; border: 0; }
 .camera-overlay .placement-tools legend { font-size: .65rem; }
@@ -173,7 +177,10 @@ dialog::backdrop { background: #000b; }
   .viewer-stage { grid-template-columns: minmax(0, 1fr); }
   .viewer-tools { grid-column: 1; grid-row: 1; margin-bottom: 12px; }
   .viewer-stage > .canvas-wrap { grid-column: 1; grid-row: 2; min-height: 200px; }
-  .viewer-stage > .mic-response { grid-column: 1; grid-row: 3; }
+  .sub-height-control { grid-column: 1; grid-row: 3; flex-direction: row; margin-top: 6px; padding: 5px; }
+  .sub-height-control label { min-width: 90px; }
+  #sub-height { writing-mode: horizontal-tb; direction: ltr; min-height: 0; width: 100%; }
+  .viewer-stage > .mic-response { grid-column: 1; grid-row: 4; }
   .sub-placement .buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .view-cube { transform: scale(.7); transform-origin: top right; top: 6px; right: 6px; }
 }

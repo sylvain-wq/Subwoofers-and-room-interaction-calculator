@@ -2,6 +2,13 @@
   'use strict';
   let language = 'fr';
   const english = {
+    "Sauvegarde automatique locale après modification. Gardez aussi une copie JSON.": "Automatic local saving after changes. Keep a JSON backup too.",
+    "Configuration enregistrée automatiquement sur cet appareil.": "Configuration automatically saved on this device.",
+    "Configuration locale restaurée.": "Local configuration restored.",
+    "Sauvegarde locale indisponible": "Local saving unavailable",
+    "Utilisez Enregistrer JSON pour conserver votre projet.": "Use Save JSON to keep your project.",
+    "Impossible de restaurer la configuration locale": "Unable to restore the local configuration",
+    "La copie locale reste intacte jusqu’à votre prochaine modification.": "The local copy is left intact until your next change.",
     "Positionnement de caissons de grave en pièce": "Subwoofer Placement in a Room",
     "Acoustique · Simulation expérimentale": "Acoustics · Experimental simulation",
     "Explorez l'influence du placement et des modes d'une pièce d'écoute.": "Explore how placement and room modes affect a listening room.",
@@ -29,8 +36,8 @@
     "Contour fermé": "Closed outline",
     "Tourner l’array de 90°": "Rotate array by 90°",
     "Aperçu de la réponse du sub : base et PEQ actifs, hors gain global": "Subwoofer response preview: baseline and active PEQ, excluding overall gain",
-    "Sub sélectionné : glissez son corps pour le déplacer ou son anneau pour le tourner par crans de 15°, sans changer de mode. Maj + glissement règle la hauteur. Cliquez dans le vide pour désélectionner. Ctrl + glissement tourne uniquement la vue. Molette : zoom ; bouton central : panoramique.": "Selected subwoofer: drag its body to move it or its ring to rotate in 15° steps, without switching modes. Shift + drag adjusts height. Click empty space to deselect. Ctrl + drag only orbits the view. Wheel: zoom; middle button: pan.",
-    "Cliquez sur l’icône d’un sub pour le sélectionner ; le crayon ouvre ses réglages. Dans la vue, glissez son corps pour le déplacer et son anneau pour le tourner.": "Click a subwoofer icon to select it; the pencil opens its settings. In the view, drag its body to move it and its ring to rotate it.",
+    "Sub sélectionné : glissez son corps pour le déplacer, sa ligne de direction ou sa boule pour le tourner par crans de 15°, sans changer de mode. Maj + glissement règle la hauteur. Cliquez dans le vide pour désélectionner. Ctrl + glissement tourne uniquement la vue. Molette : zoom ; bouton central : panoramique.": "Selected subwoofer: drag its body to move it, its direction line or round handle to rotate in 15° steps, without switching modes. Shift + drag adjusts height. Click empty space to deselect. Ctrl + drag only orbits the view. Wheel: zoom; middle button: pan.",
+    "Cliquez sur l’icône d’un sub pour le sélectionner ; le crayon ouvre ses réglages. Dans la vue, glissez son corps pour le déplacer, sa ligne de direction ou sa boule pour le tourner.": "Click a subwoofer icon to select it; the pencil opens its settings. In the view, drag its body to move it, its direction line or round handle to rotate it.",
     "Séparer une arête": "Split an edge",
     "Activez ce bouton, puis cliquez sur une arête pour ajouter un coin déplaçable. Maximum : 32 coins.": "Activate this button, then click an edge to add a movable corner. Maximum: 32 corners.",
     "Cliquez sur une arête pour ajouter un coin. Recliquez sur le bouton pour annuler.": "Click an edge to add a corner. Click the button again to cancel.",

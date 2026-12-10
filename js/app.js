@@ -100,6 +100,58 @@
     $('emitter-face').appendChild(option);
   }
   let editSnapshot = null;
+  const projectStorageKey = 'subwoofer-room.project.v2';
+  let persistenceTimer = null, persistenceDirty = false, initializing = true, lastSavedProject = '';
+  function storageStatus(message) {
+    $('storage-status').textContent = message;
+  }
+  function readProject(text) {
+    const next = JSON.parse(text);
+    if (next.version !== 1 && next.version !== 2) throw new Error('Version de projet non prise en charge.');
+    Acoustics.validate(next, formatLength);
+    next.room = RoomShape.normalize(next.room);
+    if (!next.microphone) next.microphone = defaultMicrophone(next.room);
+    next.boxes.forEach(box => {
+      box.angle = RoomGeometry.angle(box);
+      box.emitters = RoomGeometry.emitters(box);
+      delete box.driver.x; delete box.driver.z;
+    });
+    next.version = 2;
+    return next;
+  }
+  function saveLocalProject() {
+    clearTimeout(persistenceTimer);
+    if (!persistenceDirty) return;
+    const text = JSON.stringify(editSnapshot ? editSnapshot.state : state);
+    if (text === lastSavedProject) { persistenceDirty = false; return; }
+    try {
+      localStorage.setItem(projectStorageKey, text);
+      persistenceDirty = false;
+      lastSavedProject = text;
+      storageStatus('Configuration enregistrée automatiquement sur cet appareil.');
+    } catch (error) {
+      storageStatus('Sauvegarde locale indisponible : ' + error.message + ' Utilisez Enregistrer JSON pour conserver votre projet.');
+    }
+  }
+  function queuePersistence() {
+    if (initializing) return;
+    persistenceDirty = true;
+    clearTimeout(persistenceTimer);
+    persistenceTimer = setTimeout(saveLocalProject, 250);
+  }
+  function restoreLocalProject() {
+    try {
+      const saved = localStorage.getItem(projectStorageKey);
+      if (saved === null) return;
+      state = readProject(saved);
+      sceneSelected = state.boxes.length > 0;
+      storageStatus('Configuration locale restaurée.');
+    } catch (error) {
+      storageStatus('Impossible de restaurer la configuration locale : ' + error.message + ' La copie locale reste intacte jusqu’à votre prochaine modification.');
+    }
+  }
+  window.addEventListener('pagehide', saveLocalProject);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveLocalProject(); });
   function showError(message) {
     [$('error'), ...document.querySelectorAll('.config-error')].forEach(element => { element.textContent = message; element.hidden = !message; });
   }
@@ -223,6 +275,7 @@
     $('mic-height-value').textContent = formatLength(m.z, 'mic-z');
     const b = state.boxes[selected], locked = !b || Assemblies.locked(state.boxes, selected), heights = b ? Assemblies.heights(state.boxes, selected, state.room) : null;
     $('sub-placement').hidden = !sceneSelected || locked;
+    $('sub-height-control').hidden = !sceneSelected || locked;
     $('sub-movement-tools').disabled = !sceneSelected || locked;
     $('sub-lock-actions').hidden = !sceneSelected || !lockChoices;
     $('sub-lock-title').textContent = b ? 'S' + (selected + 1) + (b.arrayId ? ' · Array A' + b.arrayId : '') : '';
@@ -326,6 +379,7 @@
     }
   }
   function schedule() {
+    queuePersistence();
     clearTimeout(timer);
     const request = ++calculation;
     map = null;
@@ -486,30 +540,26 @@
     const b = state.boxes[selected], center = p.point(b.x + b.w / 2, b.y + b.d / 2, b.z + b.h);
     const scale = p.scale;
     const radius = Math.max(Math.hypot(b.w, b.d) / 2 + .15, 75 / scale);
-    const point = (angle, distance = radius) => {
+    const point = angle => {
       const a = angle * Math.PI / 180;
-      return p.point(b.x + b.w / 2 + distance * Math.sin(a), b.y + b.d / 2 - distance * Math.cos(a), b.z + b.h);
+      return p.point(b.x + b.w / 2 + radius * Math.sin(a), b.y + b.d / 2 - radius * Math.cos(a), b.z + b.h);
     };
-    const ring = Array.from({ length: 97 }, (_, i) => point(i * 360 / 96));
-    ctx.lineWidth = 5; ctx.strokeStyle = '#101711';
-    ctx.beginPath(); ring.forEach((v, i) => i ? ctx.lineTo(...v) : ctx.moveTo(...v)); ctx.stroke();
-    ctx.lineWidth = 2; ctx.strokeStyle = '#dcff82'; ctx.stroke();
-    for (let angle = -180; angle < 180; angle += 15) line(point(angle, radius * .94), point(angle, radius * 1.06), '#dcff82');
     const handle = point(b.angle);
+    ctx.lineWidth = 5;
+    line(center, handle, '#101711');
     ctx.lineWidth = 3; line(center, handle, '#f4ffa5');
     ctx.beginPath(); ctx.arc(...handle, 9, 0, Math.PI * 2); ctx.fillStyle = '#dcff82'; ctx.fill(); ctx.strokeStyle = '#15200c'; ctx.stroke();
     ctx.font = 'bold 16px Arial'; ctx.fillStyle = '#f4ffa5';
     ctx.fillText(I18n.text(b.angle + '° · crans de 15°'), center[0] + 12, center[1] - 14);
-    rotationGuide = { center, ring, handle };
+    rotationGuide = { center, handle };
   }
   function hitsRotationGuide(pos) {
     if (!rotationGuide) return false;
     if (Math.hypot(pos[0] - rotationGuide.handle[0], pos[1] - rotationGuide.handle[1]) <= 16) return true;
-    return rotationGuide.ring.slice(1).some((b, i) => {
-      const a = rotationGuide.ring[i], dx = b[0] - a[0], dy = b[1] - a[1];
-      const t = Math.max(0, Math.min(1, ((pos[0] - a[0]) * dx + (pos[1] - a[1]) * dy) / (dx * dx + dy * dy)));
-      return Math.hypot(pos[0] - a[0] - t * dx, pos[1] - a[1] - t * dy) <= 10;
-    });
+    const a = rotationGuide.center, b = rotationGuide.handle, dx = b[0] - a[0], dy = b[1] - a[1], lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared < 1e-6) return false;
+    const t = ((pos[0] - a[0]) * dx + (pos[1] - a[1]) * dy) / lengthSquared;
+    return t >= .2 && t <= 1 && Math.hypot(pos[0] - a[0] - t * dx, pos[1] - a[1] - t * dy) <= 6;
   }
   function rotationBearing(pos, center) {
     const delta = projection().delta(pos[0] - center[0], pos[1] - center[1]);
@@ -943,21 +993,14 @@
     const file = event.target.files[0];
     if (!file) return;
     try {
-      const next = JSON.parse(await file.text());
-      if (next.version !== 1 && next.version !== 2) throw new Error('Version de projet non prise en charge.');
-      Acoustics.validate(next, formatLength);
-      next.room = RoomShape.normalize(next.room);
-      if (!next.microphone) next.microphone = defaultMicrophone(next.room);
-      next.boxes.forEach(box => {
-        box.angle = RoomGeometry.angle(box);
-        box.emitters = RoomGeometry.emitters(box);
-        delete box.driver.x; delete box.driver.z;
-      });
-      next.version = 2; state = next; selected = 0; sceneSelected = next.boxes.length > 0; emitterSelected = 0;
+      const next = readProject(await file.text());
+      state = next; selected = 0; sceneSelected = next.boxes.length > 0; emitterSelected = 0;
       drag = null; pendingSubClick = null; lockChoices = false; spacingArray = null; showRoomAdjustment(''); showError(''); fill(); schedule();
     } catch (error) { showError('Impossible d’ouvrir le projet : ' + error.message); }
     event.target.value = '';
   });
   document.addEventListener('languagechange', () => { draw(); drawMicrophoneCurve(); });
-  updateUnits(); fill(); schedule();
+  restoreLocalProject();
+  lastSavedProject = JSON.stringify(state);
+  updateUnits(); fill(); schedule(); initializing = false;
 })();
