@@ -157,6 +157,7 @@
     "Coupe horizontale": "Horizontal slice",
     "Opacité du volume": "Volume opacity",
     "Limite basse de la carte": "Map lower limit",
+    "Inverser les couleurs": "Reverse colors",
     "Échelle de la carte en décibels relatifs": "Map scale in relative decibels",
     "dB relatifs": "relative dB",
     "Navigation de la vue": "View navigation",

@@ -1674,7 +1674,9 @@
           const gradient = win.getComputedStyle(ramp).backgroundImage;
           for (const color of ['rgb(235, 61, 56)', 'rgb(237, 207, 86)', 'rgb(88, 189, 173)', 'rgb(78, 168, 225)', 'rgb(203, 233, 255)'])
             assert(gradient.includes(color), 'couleur de la graduation absente : ' + color);
+          const legend = doc.querySelector('.gradient'), gradientColors = element => win.getComputedStyle(element).backgroundImage.match(/rgb\([^)]+\)/g);
           assert(el('heatmap-floor').value === '-30' && el('heatmap-floor-legend').textContent === '−30 dB', 'plage par défaut modifiée');
+          assert(el('heatmap-reverse').getAttribute('aria-pressed') === 'false', 'couleurs inversées par défaut');
           for (const mode of ['slice', 'volume']) {
             change('heatmap-mode', mode);
             await new Promise(resolve => setTimeout(resolve, 200));
@@ -1683,6 +1685,25 @@
             assert(el('heatmap-floor-value').textContent === '−60 dB' && el('heatmap-floor-legend').textContent === '−60 dB'
               && colors.includes('#cbe9ff') && colors.includes('#58bdad') && colors.includes('#eb3d38'), 'couleurs ou légende incorrectes à −60 dB : ' + mode);
             assert(tickText() === '0|−15|−30|−45|−60', 'graduations incorrectes à −60 dB');
+            const reverseShades = { '#cbe9ff': '#eb3d38', '#58bdad': '#58bdad', '#bbc973': '#51afd0', '#eb3d38': '#cbe9ff' };
+            const originalShades = colors.filter(c => Object.prototype.hasOwnProperty.call(reverseShades, c));
+            const originalRamp = gradientColors(ramp), originalLegend = gradientColors(legend);
+            assert(originalShades.includes('#bbc973'), 'niveau intermédiaire absent : ' + mode);
+            colors = []; el('heatmap-reverse').click();
+            const reversedShades = colors.filter(c => Object.values(reverseShades).includes(c));
+            assert(el('heatmap-reverse').getAttribute('aria-pressed') === 'true'
+              && JSON.stringify(reversedShades) === JSON.stringify(originalShades.map(c => reverseShades[c]))
+              && JSON.stringify(gradientColors(ramp)) === JSON.stringify([...originalRamp].reverse())
+              && JSON.stringify(gradientColors(legend)) === JSON.stringify([...originalLegend].reverse())
+              && tickText() === '0|−15|−30|−45|−60' && calls === before, 'inversion de la carte ou des légendes incorrecte : ' + mode);
+            input('heatmap-floor', -23);
+            assert(tickText() === '0|−5.75|−11.5|−17.25|−23' && el('heatmap-reverse').getAttribute('aria-pressed') === 'true'
+              && calls === before, 'réglage de plage annulant l’inversion : ' + mode);
+            input('heatmap-floor', -60); colors = []; el('heatmap-reverse').click();
+            assert(el('heatmap-reverse').getAttribute('aria-pressed') === 'false'
+              && JSON.stringify(colors.filter(c => Object.prototype.hasOwnProperty.call(reverseShades, c))) === JSON.stringify(originalShades)
+              && JSON.stringify(gradientColors(ramp)) === JSON.stringify(originalRamp)
+              && JSON.stringify(gradientColors(legend)) === JSON.stringify(originalLegend) && calls === before, 'retour aux couleurs initiales incorrect : ' + mode);
             colors = []; input('heatmap-floor', -20);
             assert(el('heatmap-floor-legend').textContent === '−20 dB' && colors.includes('#cbe9ff') && colors.includes('#eb3d38')
               && !colors.includes('#58bdad') && calls === before, 'écrêtage incorrect ou calcul relancé : ' + mode);
@@ -1694,10 +1715,11 @@
           win.I18n.setLanguage('en');
           assert(/Map lower limit/.test(el('heatmap-floor').parentElement.textContent) && /Dips ≤/.test(el('heatmap-floor-legend').parentElement.textContent)
             && el('heatmap-floor-legend').textContent === '−30 dB' && doc.querySelector('.heatmap-scale').getAttribute('aria-label') === 'Map scale in relative decibels'
-            && doc.querySelector('.heatmap-scale strong').textContent === 'relative dB', 'réglage ou légende non traduits');
+            && doc.querySelector('.heatmap-scale strong').textContent === 'relative dB' && el('heatmap-reverse').textContent === 'Reverse colors', 'réglage ou légende non traduits');
           win.I18n.setLanguage('fr');
           assert(/Limite basse de la carte/.test(el('heatmap-floor').parentElement.textContent) && /Creux ≤/.test(el('heatmap-floor-legend').parentElement.textContent), 'retour au français incorrect');
         } finally {
+          if (el('heatmap-reverse').getAttribute('aria-pressed') === 'true') el('heatmap-reverse').click();
           ctx.fill = originalFill;
           win.Acoustics.calculate = originalSlice; win.Acoustics.calculateVolume = originalVolume;
           input('heatmap-floor', -30); change('heatmap-mode', 'volume');
