@@ -1243,6 +1243,12 @@
         configured.boxes = [b, { ...b, x: 1 }]; configured.microphone.enabled = false;
         try {
           await upload(JSON.stringify(configured));
+          heatmapMode('vertical');
+          assert(!el('sub-height-control').hidden && !el('vertical-slice-control').hidden, 'hauteur de l’array absente en coupe');
+          input('sub-height', .2);
+          const raised = await savedProject();
+          assert(raised.boxes.every(box => near(box.z, .2, 1e-8)), 'curseur ne monte pas tout l’array en coupe');
+          input('sub-height', 0); heatmapMode('volume');
           assert(!el('array-spacing-controls').hidden && el('array-axis').value === 'x', 'curseur absent ou mauvais axe initial');
           input('array-spacing', .2);
           let placed = await savedProject();
@@ -1253,7 +1259,7 @@
           await upload(JSON.stringify(placed));
           assert(JSON.stringify((await savedProject()).boxes) === JSON.stringify(placed.boxes), 'espacement perdu à la réouverture');
           el('lock-sub').click(); assert(el('array-spacing').disabled && el('array-axis').disabled, 'espacement modifiable malgré le verrouillage');
-        } finally { await upload(JSON.stringify(backup)); }
+        } finally { heatmapMode('volume'); await upload(JSON.stringify(backup)); }
       });
       await testAsync('musique : volume indépendant, erreur explicite et traduction des commandes', async () => {
         const before = await savedProject(), audio = el('ambient-audio'), play = audio.play, volume = audio.volume;
@@ -1813,20 +1819,26 @@
       await new Promise(resolve => setTimeout(resolve, 200));
       test('interface : coupe horizontale disponible séparément', () => {
         assert(!el('slice-control').hidden && !el('slice-slider-control').hidden && el('vertical-slice-control').hidden
-          && !el('opacity-control').hidden && el('sub-height-control').hidden && !el('sub-placement').hidden
+          && !el('opacity-control').hidden && !el('sub-height-control').hidden && !el('sub-placement').hidden
           && /coupe horizontale/.test(el('calculation-status').textContent), 'coupe non accessible ou sélection perdue');
       });
       await testAsync('interface : déplacer les deux plans sans ligne supplémentaire', async () => {
-        const previousWidth = frame.width;
-        try {
-          for (const width of [1200, 390]) {
-            frame.width = width;
-            const rail = el('slice-slider-control').getBoundingClientRect(), view = doc.querySelector('.canvas-wrap').getBoundingClientRect();
-            const slider = el('slice-slider').getBoundingClientRect();
-            assert((width > 560 ? rail.left >= view.right && slider.height > slider.width : rail.top >= view.bottom && slider.width > slider.height)
-              && rail.right <= win.innerWidth, 'curseur de coupe mal placé à ' + width + ' px');
-          }
-        } finally { frame.width = previousWidth; }
+        const checkRails = slice => {
+          const previousWidth = frame.width;
+          try {
+            for (const width of [1200, 390]) {
+              frame.width = width;
+              const rail = el(slice + '-control').getBoundingClientRect(), heightRail = el('sub-height-control').getBoundingClientRect();
+              const view = doc.querySelector('.canvas-wrap').getBoundingClientRect();
+              const slider = el(slice).getBoundingClientRect(), heightSlider = el('sub-height').getBoundingClientRect();
+              assert((width > 560
+                ? rail.left >= view.right && heightRail.left >= rail.right && slider.height > slider.width && heightSlider.height > heightSlider.width
+                : rail.top >= view.bottom && heightRail.top >= rail.bottom && slider.width > slider.height && heightSlider.width > heightSlider.height)
+                && rail.right <= win.innerWidth && heightRail.right <= win.innerWidth, 'curseurs mal placés à ' + width + ' px');
+            }
+          } finally { frame.width = previousWidth; }
+        };
+        checkRails('slice-slider');
         const originalCalculate = win.Acoustics.calculate, originalVerticalCalculate = win.Acoustics.calculateVertical;
         let recalculated = false;
         try {
@@ -1846,8 +1858,27 @@
         assert(near(Number(el('slice-slider').value), .6, 1e-8) && /coupe horizontale/.test(el('calculation-status').textContent), 'hauteur non appliquée');
         heatmapMode('vertical'); await new Promise(resolve => setTimeout(resolve, 200));
         assert(el('slice-control').hidden && el('slice-slider-control').hidden && !el('vertical-slice-control').hidden
-          && !el('opacity-control').hidden && el('sub-height-control').hidden && !el('sub-placement').hidden
+          && !el('opacity-control').hidden && !el('sub-height-control').hidden && !el('sub-placement').hidden
           && /coupe verticale/.test(el('calculation-status').textContent), 'coupe verticale non accessible ou sélection perdue');
+        checkRails('vertical-slice');
+        const slicePosition = el('vertical-slice').value;
+        const viewWidth = doc.querySelector('.canvas-wrap').getBoundingClientRect().width;
+        pointer(el('scene'), 'pointerdown', 5, 5); pointer(el('scene'), 'pointerup', 5, 5);
+        assert(el('sub-height-control').hidden && !el('vertical-slice-control').hidden
+          && doc.querySelector('.canvas-wrap').getBoundingClientRect().width === viewWidth,
+        'désélection ne masquant pas la hauteur ou changeant le cadrage en coupe');
+        change('box-select', 0);
+        assert(!el('sub-height-control').hidden && doc.querySelector('.canvas-wrap').getBoundingClientRect().width === viewWidth,
+          'resélection sans hauteur ou changeant le cadrage en coupe');
+        input('sub-height', .3);
+        assert(Number(el('box-z').value) === 300 && el('vertical-slice').value === slicePosition,
+          'hauteur du sub non ajustable indépendamment de la coupe');
+        input('sub-height', 0);
+        el('lock-sub').click();
+        assert(el('sub-height-control').hidden && !el('vertical-slice-control').hidden, 'hauteur visible sur sub verrouillé ou coupe masquée');
+        el('unlock-sub').click();
+        assert(!el('sub-height-control').hidden, 'hauteur non restaurée au déverrouillage');
+        await new Promise(resolve => setTimeout(resolve, 200));
         const opaque = el('scene').toDataURL(), ctx = el('scene').getContext('2d'), fill = ctx.fill, alphas = [];
         try {
           ctx.fill = function (...args) { alphas.push(this.globalAlpha); return fill.apply(this, args); };

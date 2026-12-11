@@ -414,7 +414,7 @@
     $('mic-height-value').textContent = formatLength(m.z, 'mic-z');
     const b = state.boxes[selected], locked = !b || Assemblies.locked(state.boxes, selected), heights = b ? Assemblies.heights(state.boxes, selected, state.room) : null;
     $('sub-placement').hidden = !sceneSelected || locked;
-    $('sub-height-control').hidden = heatmapMode() !== 'volume' || !sceneSelected || locked;
+    $('sub-height-control').hidden = !sceneSelected || locked;
     $('sub-movement-tools').disabled = !sceneSelected || locked;
     $('sub-lock-actions').hidden = !sceneSelected || !lockChoices;
     $('sub-lock-title').textContent = b ? 'S' + (selected + 1) + (b.arrayId ? ' · Array A' + b.arrayId : '') : '';
@@ -1171,6 +1171,7 @@
   });
   $('heatmap-mode').addEventListener('change', () => {
     const mode = heatmapMode(), volume = mode === 'volume';
+    document.querySelector('.viewer-rails').classList.toggle('has-slice', !volume);
     $('slice-control').hidden = mode !== 'slice'; $('slice-slider-control').hidden = mode !== 'slice';
     $('vertical-slice-control').hidden = mode !== 'vertical';
     updatePlacement();
