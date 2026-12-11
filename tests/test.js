@@ -821,6 +821,7 @@
       assert(/hold CTRL \+ mouse/.test(doc.querySelector('input[value="view"]').parentElement.textContent), 'geste de rotation non expliqué');
       assert(el('rotate-array').textContent === 'Rotate array by 90°' && /response preview/.test(el('response-preview').getAttribute('aria-label')), 'nouveaux contrôles non traduits');
       assert(el('mic-calculate').textContent === 'Calculate precision response', 'libellé anglais incorrect');
+      assert(el('mic-parallel').checked, 'calcul parallèle non activé par défaut');
       win.I18n.setLanguage('fr');
       assert(doc.documentElement.lang === 'fr' && el('language-toggle').textContent === 'English', 'français indisponible');
       assert(el('mic-calculate').textContent === 'Calculer la réponse de précision', 'libellé français incorrect');
@@ -3279,17 +3280,19 @@
           await waitFor(() => !childDoc.getElementById('mic-calculate').disabled);
           assert(childDoc.getElementById('mic-progress').hidden && plot.dataset.preview === 'true', 'balayage lancé sans clic');
           const step = childDoc.getElementById('mic-step');
+          const parallel = childDoc.getElementById('mic-parallel'); parallel.checked = false;
           step.value = '4'; step.dispatchEvent(new child.Event('change', { bubbles: true }));
           childDoc.getElementById('mic-calculate').click();
           await waitFor(() => /^48 points/.test(childDoc.getElementById('mic-status').textContent));
-          assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-progress').max === 48, 'balayage à 4 Hz incorrect');
+          assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-progress').max === 48
+            && /calcul normal/.test(childDoc.getElementById('mic-status').textContent), 'balayage normal à 4 Hz incorrect');
           step.value = '1'; step.dispatchEvent(new child.Event('change', { bubbles: true }));
           assert(plot.dataset.preview === 'true' && childDoc.getElementById('mic-progress').hidden, 'changement de pas conservant un résultat périmé');
           childDoc.getElementById('mic-calculate').click();
           await waitFor(() => /^186 points/.test(childDoc.getElementById('mic-status').textContent));
           assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-progress').max === 186, 'résultat final encore marqué provisoire');
           step.value = '5'; step.dispatchEvent(new child.Event('change', { bubbles: true }));
-          const parallel = childDoc.getElementById('mic-parallel'); parallel.checked = true;
+          parallel.checked = true;
           childDoc.getElementById('mic-calculate').click();
           assert(parallel.disabled, 'mode parallèle modifiable pendant le calcul');
           await waitFor(() => /^38 points/.test(childDoc.getElementById('mic-status').textContent));
