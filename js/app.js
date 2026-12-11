@@ -108,7 +108,9 @@
     const option = document.createElement('option'); option.value = face; option.textContent = RoomGeometry.faceNames[face];
     $('emitter-face').appendChild(option);
   }
-  let editSnapshot = null;
+  let editSnapshot = null, storedEditing = null;
+  const editedBox = (project = state) => storedEditing
+    ? project.storage[storedEditing.group][storedEditing.member] : project.boxes[selected];
   const projectStorageKey = 'subwoofer-room.project.v2';
   let persistenceTimer = null, persistenceDirty = false, initializing = true, lastSavedProject = '';
   function storageStatus(message) {
@@ -175,7 +177,7 @@
     lockChoices = false;
     editSnapshot = { state: clone(state), selected, emitterSelected, sceneSelected, roomAdjustment };
     if (kind === 'room') showRoomAdjustment('');
-    sceneSelected = creating || state.boxes.length > 0;
+    sceneSelected = !storedEditing && (creating || state.boxes.length > 0);
     if (creating) {
       const b = defaultBox();
       b.x = Math.min(state.room.x - b.w, .3 + state.boxes.length * .6);
@@ -183,7 +185,9 @@
       state.boxes.push(b); selected = state.boxes.length - 1; emitterSelected = 0;
     }
     if (!preserveForm) fill();
-    $('sub-dialog-title').textContent = (creating ? 'Créer ' : 'Modifier ') + 'S' + (selected + 1);
+    $('sub-dialog-title').textContent = storedEditing
+      ? 'Modifier le sub entreposé ' + (storedEditing.group + 1) + ' · ' + (storedEditing.member + 1)
+      : (creating ? 'Créer ' : 'Modifier ') + 'S' + (selected + 1);
     $(kind + '-dialog').showModal(); schedule();
   }
   function closeSettings(kind, accept) {
@@ -194,6 +198,7 @@
       showRoomAdjustment(editSnapshot.roomAdjustment);
     }
     editSnapshot = null;
+    storedEditing = null;
     $(kind + '-dialog').close(); showError(''); fill(); schedule();
   }
   for (const kind of ['room', 'sub']) {
@@ -237,34 +242,62 @@
     });
     fillStorage();
   }
+  function storedIcon(original) {
+    const box = { ...original, x: 0, y: 0, z: 0, angle: 0 };
+    const icon = document.createElement('canvas'); icon.width = 96; icon.height = 96; icon.className = 'object-icon'; icon.setAttribute('aria-hidden', 'true');
+    const g = icon.getContext('2d'), width = box.w + .55 * box.d, height = box.h + .3 * box.d;
+    const scale = 80 / Math.max(width, height), left = (96 - width * scale) / 2, top = (96 - height * scale) / 2;
+    const project = ([x, y, z]) => [left + (x + .55 * y) * scale, top + (box.h + .3 * box.d - z - .3 * y) * scale];
+    function shape(points, fill, stroke) {
+      g.beginPath(); points.map(project).forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+      g.closePath(); g.fillStyle = fill; g.fill(); g.strokeStyle = stroke; g.lineWidth = 1.5; g.stroke();
+    }
+    for (const [face, color] of [['top', '#69735f'], ['right', '#303a30'], ['front', '#444d3f']]) {
+      shape(RoomGeometry.faceCorners(box, face), color, '#a0ae96');
+      box.emitters.filter(e => e.face === face).forEach(e => shape(RoomGeometry.disk(box, e, 32), '#101613', '#a5cf2d'));
+    }
+    return icon;
+  }
   function fillStorage() {
     const groups = state.storage || [];
     if (storedSelected >= groups.length) storedSelected = -1;
     $('storage-list').replaceChildren(); $('storage-empty').hidden = groups.length > 0;
     $('restore-sub').disabled = storedSelected < 0;
     groups.forEach((group, i) => {
-      const button = document.createElement('button'); button.type = 'button'; button.className = 'storage-card secondary';
-      button.dataset.storageIndex = i; button.setAttribute('aria-pressed', String(i === storedSelected));
-      button.setAttribute('aria-label', 'Sélectionner l’élément entreposé ' + (i + 1));
-      button.innerHTML = subIcon;
-      const text = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
-      name.textContent = 'Réserve ' + (i + 1); detail.textContent = (group.length > 1 ? 'Array · ' : '') + group.length + (group.length > 1 ? ' subs' : ' sub');
-      const first = group[0];
-      button.title = formatLength(first.w, 'box-w') + ' × ' + formatLength(first.d, 'box-d') + ' × ' + formatLength(first.h, 'box-h');
-      text.append(name, detail); button.append(text);
-      button.addEventListener('click', () => {
-        if (!commit()) return;
-        storedSelected = i; sceneSelected = false; lockChoices = false; drag = null; pendingSubClick = null;
-        fill(); draw(); $('storage-list').querySelector('[data-storage-index="' + i + '"]').focus({ preventScroll: true });
+      const container = document.createElement('div'); container.className = 'storage-group';
+      group.forEach((box, j) => {
+        const item = document.createElement('div'); item.className = 'sub-item';
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'storage-card secondary';
+        button.dataset.storageIndex = i; button.dataset.storageMember = j; button.setAttribute('aria-pressed', String(i === storedSelected));
+        button.setAttribute('aria-label', 'Sélectionner le sub entreposé ' + (i + 1) + ' · ' + (j + 1));
+        const text = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
+        name.textContent = 'Réserve ' + (i + 1) + (group.length > 1 ? ' · ' + (j + 1) : '');
+        detail.textContent = group.length > 1 ? 'Array · ' + group.length + ' subs' : '1 sub';
+        button.title = formatLength(box.w, 'box-w') + ' × ' + formatLength(box.d, 'box-d') + ' × ' + formatLength(box.h, 'box-h');
+        text.append(name, detail); button.append(storedIcon(box), text);
+        button.addEventListener('click', () => {
+          if (!commit()) return;
+          storedSelected = i; sceneSelected = false; lockChoices = false; drag = null; pendingSubClick = null;
+          fill(); draw(); $('storage-list').querySelector('[data-storage-index="' + i + '"][data-storage-member="' + j + '"]').focus({ preventScroll: true });
+        });
+        const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'sub-edit secondary';
+        edit.dataset.editStoredGroup = i; edit.dataset.editStoredMember = j; edit.textContent = '✎';
+        edit.title = 'Modifier le sub entreposé ' + (i + 1) + ' · ' + (j + 1); edit.setAttribute('aria-label', edit.title);
+        edit.addEventListener('click', () => {
+          if (!commit()) return;
+          storedSelected = i; sceneSelected = false; storedEditing = { group: i, member: j }; emitterSelected = 0;
+          lockChoices = false; drag = null; pendingSubClick = null; openSettings('sub');
+        });
+        item.append(button, edit); container.appendChild(item);
       });
-      $('storage-list').appendChild(button);
+      $('storage-list').appendChild(container);
     });
   }
   function fill() {
     $('project-name').value = state.name || '';
-    const box = state.boxes[selected];
-    if (!box) sceneSelected = false;
-    else emitterSelected = Math.min(emitterSelected, box.emitters.length - 1);
+    const box = editedBox();
+    if (!state.boxes[selected] || storedEditing) sceneSelected = false;
+    if (box) emitterSelected = Math.min(emitterSelected, box.emitters.length - 1);
     const emitter = box ? box.emitters[emitterSelected] : null;
     for (const [id, [group, key]] of Object.entries(fields)) {
       if (group !== 'room' && group !== 'microphone' && !box) { $(id).value = ''; continue; }
@@ -297,6 +330,9 @@
     $('driver-preset').value = !box ? '' : customized ? 'Courbe personnalisée' : !response || response.mode === 'sealed' ? 'Caisson clos (Fc / Qtc)' : 'Base plate (0 dB)';
     $('response-summary').textContent = !box ? '' : response ? response.points.length + ' point(s) · ' + response.filters.length + ' filtre(s) PEQ' + (response.eqEnabled ? '' : ' (désactivés)') : 'Ancien projet : réponse scellée conservée.';
     for (const id of ['remove', 'draw-box', 'edit-response']) $(id).disabled = !box;
+    $('remove').hidden = !!storedEditing;
+    $('stored-array-help').hidden = !storedEditing || state.storage[storedEditing.group].length < 2;
+    $('box-position-fields').hidden = $('box-position-details').hidden = !!storedEditing;
     drawResponsePreview();
     $('add').disabled = state.boxes.length >= Assemblies.maxBoxes;
     fillSceneList();
@@ -353,7 +389,7 @@
     } else spacingArray = null;
   }
   function readForm() {
-    const next = clone(state), box = next.boxes[selected];
+    const next = clone(state), box = editedBox(next);
     for (const [id, [group, key]] of Object.entries(fields)) {
       if (group !== 'room' && group !== 'microphone' && !box) continue;
       const element = $(id), target = group === 'room' ? next.room : group === 'microphone' ? next.microphone : group === 'box' ? box : group === 'emitter' ? box.emitters[emitterSelected] : box.driver;
@@ -371,11 +407,12 @@
     if ($('room-shape').value !== state.room.shape) next.room = RoomShape.preset(next.room, $('room-shape').value);
     else if (next.room.shape === 'polygon') next.room = RoomShape.resize(next.room, next.room.x, next.room.y);
     next.room.roof = $('room-roof').value;
-    const previous = state.boxes[selected], grouped = box && Assemblies.members(state.boxes, selected).length > 1;
+    const previous = editedBox(), grouped = box && (storedEditing
+      ? state.storage[storedEditing.group].length > 1 : Assemblies.members(state.boxes, selected).length > 1);
     if (grouped && ['w', 'd', 'h'].some(key => box[key] !== previous[key])) throw new Error('Détachez ce sub avant de changer ses dimensions.');
     const roomChanged = ['x', 'y', 'z', 'shape', 'roof', 'notchX', 'notchY', 'eaveZ'].some(key => next.room[key] !== state.room[key]);
     const relocateMicrophone = next.microphone.enabled && (!state.microphone.enabled || roomChanged);
-    if (box && ['x', 'y', 'z', 'angle'].some(key => box[key] !== previous[key])) {
+    if (!storedEditing && box && ['x', 'y', 'z', 'angle'].some(key => box[key] !== previous[key])) {
       const rotationOnly = !roomChanged && ['x', 'y', 'z', 'w', 'd', 'h'].every(key => box[key] === previous[key])
         && RoomGeometry.angle(box) !== RoomGeometry.angle(previous);
       const horizontal = !roomChanged && (box.x !== previous.x || box.y !== previous.y) && RoomGeometry.angle(box) === RoomGeometry.angle(previous);
@@ -397,13 +434,14 @@
   function commit(quickSlice = false) {
     try {
       const microphoneValues = ['x', 'y', 'z'].map(key => readLength('mic-' + key, state.microphone[key]));
-      const boxValues = state.boxes[selected] && ['x', 'y', 'z'].map(key => readLength('box-' + key, state.boxes[selected][key]));
+      const currentBox = editedBox();
+      const boxValues = currentBox && ['x', 'y', 'z'].map(key => readLength('box-' + key, currentBox[key]));
       const sliceValue = readLength('slice', state.slice);
       const { next, adjustment } = readForm();
       state = next;
       if (adjustment) showRoomAdjustment(adjustment);
-      if (state.boxes[selected]) ['x', 'y', 'z'].forEach((axis, i) => {
-        if (state.boxes[selected][axis] !== boxValues[i]) writeLength('box-' + axis, state.boxes[selected][axis]);
+      if (editedBox()) ['x', 'y', 'z'].forEach((axis, i) => {
+        if (editedBox()[axis] !== boxValues[i]) writeLength('box-' + axis, editedBox()[axis]);
       });
       if (state.slice !== sliceValue) writeLength('slice', state.slice);
       ['x', 'y', 'z'].forEach((key, i) => { if (state.microphone[key] !== microphoneValues[i]) writeLength('mic-' + key, state.microphone[key]); });
@@ -414,7 +452,8 @@
       syncSliceControls();
       showError('');
       fillSceneList();
-      schedule(quickSlice === true ? 0 : 100);
+      if (storedEditing) queuePersistence();
+      else schedule(quickSlice === true ? 0 : 100);
       return true;
     } catch (error) {
       showError(error.message + ' Corrigez les champs : la dernière configuration valide reste affichée.');
@@ -471,7 +510,7 @@
     };
   }
   function drawResponsePreview() {
-    const plot = $('response-preview'), g = plot.getContext('2d'), b = state.boxes[selected];
+    const plot = $('response-preview'), g = plot.getContext('2d'), b = editedBox();
     g.clearRect(0, 0, plot.width, plot.height); plot.hidden = !b;
     if (!b) return;
     const samples = Array.from({ length: 129 }, (_, i) => {
@@ -1100,14 +1139,15 @@
   for (const kind of ['room', 'box']) $('draw-' + kind).addEventListener('click', () => {
     if (!commit()) return;
     DrawingEditors.open(kind, state, selected, system, fieldUnits, (next, adjustment) => {
-      state = next; emitterSelected = 0; fill(); showError(''); schedule();
+      state = next; emitterSelected = 0; fill(); showError('');
+      if (storedEditing) queuePersistence(); else schedule();
       if (adjustment) showRoomAdjustment(adjustment);
-    });
+    }, kind === 'box' ? storedEditing : null);
   });
   $('edit-response').addEventListener('click', () => {
     if (!commit()) return;
-    ResponseEditor.open(state.boxes[selected].driver, driver => {
-      state.boxes[selected].driver = driver; fill(); schedule();
+    ResponseEditor.open(editedBox().driver, driver => {
+      editedBox().driver = driver; fill(); if (storedEditing) queuePersistence(); else schedule();
     });
   });
   document.querySelectorAll('input[name="unit-system"]').forEach(input => input.addEventListener('change', () => {

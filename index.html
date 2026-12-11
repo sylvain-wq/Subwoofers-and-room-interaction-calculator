@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=sub-storage-v1">
+  <link rel="stylesheet" href="css/style.css?v=stored-edit-v1">
 </head>
 <body>
   <header class="header">
@@ -59,6 +59,13 @@
       <section>
         <div class="section-title"><h3>Subwoofers</h3><button type="button" id="add">+ Créer un sub</button></div>
         <div id="sub-list" class="sub-list" aria-label="Liste des subwoofers"></div>
+        <div class="sub-storage" aria-labelledby="storage-title">
+          <h3 id="storage-title">Entreposage</h3>
+          <small>Un array est entreposé et ramené au complet.</small>
+          <p id="storage-empty">Aucun sub entreposé.</p>
+          <div id="storage-list" aria-label="Subs entreposés"></div>
+          <button type="button" id="restore-sub" class="secondary" disabled>Envoyer dans la pièce</button>
+        </div>
       </section>
       <section aria-labelledby="mic-title">
         <h3 id="mic-title">Microphone de mesure</h3>
@@ -120,13 +127,16 @@
           <label>Profondeur<input id="box-d" type="number" min="0.1" max="3" step="0.05"></label>
           <label>Hauteur<input id="box-h" type="number" min="0.1" max="3" step="0.05"></label>
         </div>
-        <div class="fields three">
+        <small id="stored-array-help" hidden>Pour redimensionner ce sub, ramenez l’array dans la pièce puis détachez-le.</small>
+        <div id="box-position-fields" class="fields three">
           <label>Position X<input id="box-x" type="number" step="0.05"></label>
           <label>Position Y<input id="box-y" type="number" step="0.05"></label>
           <label>Hauteur du fond (Z)<input id="box-z" type="number" min="0" step="0.05"></label>
         </div>
-        <label>Rotation horizontale (°)<input id="box-angle" type="number" min="-180" max="180" step="1"></label>
-        <small>X et Y repèrent le coin avant gauche avant rotation. Le caisson tourne autour du centre de son empreinte ; à 0°, sa face avant est vers Y = 0.</small>
+        <div id="box-position-details">
+          <label>Rotation horizontale (°)<input id="box-angle" type="number" min="-180" max="180" step="1"></label>
+          <small>X et Y repèrent le coin avant gauche avant rotation. Le caisson tourne autour du centre de son empreinte ; à 0°, sa face avant est vers Y = 0.</small>
+        </div>
         <h4>Haut-parleurs émissifs</h4>
         <label for="emitter-select">Haut-parleur sélectionné</label><select id="emitter-select"></select>
         <div class="fields two">
@@ -220,13 +230,6 @@
               <span class="heatmap-scale-tick" style="--position:4">−30</span>
             </div>
           </div>
-          <section class="sub-storage" aria-labelledby="storage-title">
-            <h3 id="storage-title">Entreposage</h3>
-            <small>Un array est entreposé et ramené au complet.</small>
-            <p id="storage-empty">Aucun sub entreposé.</p>
-            <div id="storage-list" aria-label="Subs entreposés"></div>
-            <button type="button" id="restore-sub" class="secondary" disabled>Envoyer dans la pièce</button>
-          </section>
         </div>
         <div id="sub-height-control" class="sub-height-control" hidden>
           <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
@@ -399,16 +402,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=sub-gain-v1"></script>
+  <script src="js/i18n.js?v=stored-edit-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=movable-slices-v1"></script>
   <script src="js/assemblies.js?v=sub-storage-v1"></script>
   <script src="js/response.js"></script>
   <script src="js/numerical-acoustics.js?v=movable-slices-v1"></script>
   <script src="js/acoustics.js?v=sub-storage-v1"></script>
-  <script src="js/editors.js?v=room-plan-orientation-v1"></script>
+  <script src="js/editors.js?v=stored-edit-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=project-name-v1"></script>
+  <script src="js/app.js?v=stored-edit-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

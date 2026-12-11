@@ -5,8 +5,9 @@
   const unitInfo = { mm: [1000, 'mm'], m: [1, 'm'], in: [1 / .0254, 'po'], ft: [1 / .3048, 'pi'] };
   const ids = ['drawing-w', 'drawing-d', 'drawing-h', 'drawing-u', 'drawing-v'];
   const units = {}, shown = {};
-  let draft, kind, selected, source = 0, apply, gesture = null, boundary = null, adjustment = '', splitting = false;
-  const box = () => draft.boxes[selected];
+  let draft, kind, selected, stored, source = 0, apply, gesture = null, boundary = null, adjustment = '', splitting = false;
+  const box = () => stored ? draft.storage[stored.group][stored.member] : draft.boxes[selected];
+  const grouped = () => stored ? draft.storage[stored.group].length > 1 : Assemblies.members(draft.boxes, selected).length > 1;
   const dimensions = () => kind === 'room' ? draft.room : box();
   const keys = () => kind === 'room' ? ['x', 'y', 'z'] : ['w', 'd', 'h'];
   const emitter = () => box().emitters[source];
@@ -216,7 +217,7 @@
   }
   plan.addEventListener('pointerdown', event => {
     if (event.button !== 0) return;
-    if (kind === 'box' && Assemblies.members(draft.boxes, selected).length > 1) { error('Détachez ce sub avant de redimensionner son caisson.'); return; }
+    if (kind === 'box' && grouped()) { error('Détachez ce sub avant de redimensionner son caisson.'); return; }
     readFields();
     if (!validDimensions()) { error('Corrigez les dimensions avant de dessiner.'); return; }
     const transform = planTransform(), start = coordinates(plan, event);
@@ -322,8 +323,8 @@
   document.addEventListener('languagechange', () => { if (dialog.open) draw(); });
   root.addEventListener('resize', () => { if (dialog.open) { gesture = null; draw(); } });
   root.DrawingEditors = {
-    open(nextKind, state, index, system, fieldUnits, callback) {
-      kind = nextKind; selected = index; draft = JSON.parse(JSON.stringify(state)); source = 0; apply = callback; gesture = null;
+    open(nextKind, state, index, system, fieldUnits, callback, storedBox = null) {
+      kind = nextKind; selected = index; stored = storedBox; draft = JSON.parse(JSON.stringify(state)); source = 0; apply = callback; gesture = null;
       boundary = null; setSplitMode(false);
       adjustment = ''; $('drawing-adjustment').hidden = true;
       $('drawing-title').textContent = kind === 'room' ? 'Dessiner la pièce' : 'Dessiner le caisson et ses haut-parleurs';
@@ -333,7 +334,7 @@
       $('drawing-room-shape').hidden = kind !== 'room'; plan.style.cursor = kind === 'room' ? 'default' : 'grab';
       $('drawing-overall').open = kind === 'box';
       $('drawing-face-panel').hidden = kind === 'room'; $('drawing-drivers').hidden = kind === 'room';
-      const fixed = kind === 'box' && Assemblies.members(draft.boxes, selected).length > 1;
+      const fixed = kind === 'box' && grouped();
       for (const id of ids.slice(0, 3)) { $(id).disabled = fixed; $(id + '-unit').disabled = fixed; }
       const reference = kind === 'room' ? ['room-x', 'room-y', 'room-z'] : ['box-w', 'box-d', 'box-h'];
       reference.push('driver-x', 'driver-z');

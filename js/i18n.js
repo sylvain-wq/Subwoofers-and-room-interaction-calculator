@@ -2,6 +2,9 @@
   'use strict';
   let language = 'fr';
   const english = {
+    "Sélectionner le sub entreposé": "Select stored subwoofer",
+    "Modifier le sub entreposé": "Edit stored subwoofer",
+    "Pour redimensionner ce sub, ramenez l’array dans la pièce puis détachez-le.": "To resize this subwoofer, return the array to the room and detach it first.",
     "Gain global du sub (dB)": "Subwoofer overall gain (dB)",
     "Gain indépendant pour ce sub : −18 à +18 dB et au-delà, de −40 à +20 dB. L’aperçu de la réponse exclut ce gain.": "Independent gain for this subwoofer: −18 to +18 dB and beyond, from −40 to +20 dB. The response preview excludes this gain.",
     "Nom du projet": "Project name",

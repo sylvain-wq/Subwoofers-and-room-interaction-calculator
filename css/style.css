@@ -109,9 +109,10 @@ small { display: block; font-size: .78rem; }
 .sub-storage { margin-top: 20px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--raised); }
 .sub-storage h3 { margin-bottom: 6px; font-size: .85rem; }
 .sub-storage p, .sub-storage small { font-size: .72rem; color: var(--muted); }
-#storage-list { display: grid; gap: 5px; max-height: 180px; overflow-y: auto; margin: 8px 0; }
-.storage-card { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; padding: 6px; font-size: .75rem; }
-.storage-card .object-icon { width: 32px; height: 36px; }
+#storage-list { display: grid; gap: 8px; max-height: 300px; overflow-y: auto; margin: 8px 0; }
+.storage-group { display: grid; gap: 4px; }
+.storage-card { display: flex; flex: 1; min-width: 0; align-items: center; gap: 7px; text-align: left; padding: 6px; font-size: .75rem; border-radius: 5px 0 0 5px; }
+.storage-card .object-icon { width: 48px; height: 48px; }
 .storage-card[aria-pressed="true"] { border-color: var(--accent); background: #202b18; }
 #restore-sub { width: 100%; padding: 6px; font-size: .75rem; }
 .sub-lock-actions { position: absolute; bottom: 12px; left: 12px; display: grid; gap: 8px; max-width: calc(100% - 24px); padding: 12px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); box-shadow: 0 4px 16px #0008; }

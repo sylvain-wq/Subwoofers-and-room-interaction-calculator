@@ -2303,6 +2303,68 @@
           assert(el('sub-list').children.length === 1 && el('storage-list').children.length === 0, 'retour depuis une pièce vide impossible');
         } finally { await upload(JSON.stringify(backup)); }
       });
+      await testAsync('entreposage : dessins individuels et édition sans placer dans la pièce', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), base = rigidScene().boxes[0];
+        const first = { ...JSON.parse(JSON.stringify(base)), x: 3, y: 3, arrayId: 1 };
+        const second = { ...JSON.parse(JSON.stringify(first)), z: .5, driver: { ...first.driver, gain: -3 } };
+        second.emitters[0].x = .17;
+        const single = { ...JSON.parse(JSON.stringify(base)), x: 3, y: 3, w: .8 };
+        configured.room = RoomShape.normalize({ x: 2, y: 2, z: 2.4, q: 20 });
+        configured.microphone.enabled = false; configured.boxes = []; configured.storage = [[first, second], [single]];
+        try {
+          changeUnit('mm'); await upload(JSON.stringify(configured));
+          assert(el('sub-list').parentElement.contains(el('storage-list'))
+            && el('storage-list').querySelectorAll('canvas').length === 3
+            && el('storage-list').querySelectorAll('[data-edit-stored-group]').length === 3,
+          'réserve non placée sous les subs ou éléments individuels manquants');
+          const icons = el('storage-list').querySelectorAll('canvas');
+          assert(icons[0].toDataURL() !== icons[1].toDataURL() && icons[0].toDataURL() !== icons[2].toDataURL(),
+            'dessins identiques malgré des haut-parleurs ou dimensions différents');
+          el('storage-list').querySelector('[data-edit-stored-group="0"][data-edit-stored-member="1"]').click();
+          assert(el('sub-dialog').open && Number(el('driver-gain').value) === -3 && el('box-position-fields').hidden,
+            'mauvais élément édité ou position affichée en réserve');
+          input('box-w', 600);
+          assert(!el('sub-dialog').querySelector('.config-error').hidden && !el('stored-array-help').hidden,
+            'redimensionnement interdit de l’array non expliqué');
+          input('box-w', 500);
+          input('driver-gain', -12);
+          win.dispatchEvent(new win.Event('pagehide'));
+          assert(JSON.parse(win.localStorage.getItem('subwoofer-room.project.v2')).storage[0][1].driver.gain === -3,
+            'brouillon entreposé sauvegardé avant application');
+          el('edit-response').click(); el('response-add-filter').click(); el('response-apply').click();
+          el('sub-apply').click();
+          let saved = await savedProject();
+          assert(saved.boxes.length === 0 && saved.storage[0][0].driver.gain === 0 && saved.storage[0][1].driver.gain === -12
+            && saved.storage[0][1].driver.response.filters.length === 1, 'édition affectant un autre sub ou perdue');
+          win.dispatchEvent(new win.Event('pagehide'));
+          assert(JSON.parse(win.localStorage.getItem('subwoofer-room.project.v2')).storage[0][1].driver.gain === -12,
+            'modification entreposée non sauvegardée localement');
+          el('storage-list').querySelector('[data-edit-stored-group="1"]').click();
+          el('draw-box').click();
+          input('drawing-w', 900); el('drawing-apply').click(); el('sub-apply').click();
+          saved = await savedProject();
+          assert(near(saved.storage[1][0].w, .9, 1e-10) && saved.boxes.length === 0, 'dessin du sub hors pièce impossible');
+          const editedIcon = el('storage-list').querySelectorAll('canvas')[2].toDataURL();
+          assert(editedIcon !== icons[2].toDataURL(), 'dessin non actualisé après modification');
+          el('storage-list').querySelector('[data-edit-stored-group="1"]').click();
+          input('driver-gain', 7); el('sub-cancel').click();
+          assert((await savedProject()).storage[1][0].driver.gain === 0, 'annulation de l’édition ignorée');
+          el('storage-list').querySelector('[data-storage-index="1"]').click(); el('restore-sub').click();
+          saved = await savedProject();
+          assert(saved.boxes.length === 1 && near(saved.boxes[0].w, .9, 1e-10) && saved.storage[0].length === 2,
+            'retour du sub modifié ou conservation de l’array incorrect');
+          el('storage-list').querySelector('[data-edit-stored-group="0"][data-edit-stored-member="0"]').click();
+          input('driver-gain', 5); el('sub-apply').click();
+          saved = await savedProject();
+          assert(saved.boxes[0].driver.gain === 0 && saved.storage[0][0].driver.gain === 5 && saved.storage[0][1].driver.gain === -12,
+            'édition de la réserve modifiant le sub actif ou le mauvais membre');
+        } finally {
+          if (el('drawing-dialog').open) el('drawing-cancel').click();
+          if (el('response-dialog').open) el('response-cancel').click();
+          if (el('sub-dialog').open) el('sub-cancel').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
       await testAsync('entreposage : limite et absence de place sans perte', async () => {
         const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), base = rigidScene().boxes[0];
         configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 }); configured.microphone.enabled = false;
