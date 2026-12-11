@@ -3069,6 +3069,27 @@
         let blocked = false; try { await Acoustics.pressure(s, point); } catch (error) { blocked = /obstrué/.test(error.message); }
         assert(blocked, 'haut-parleur actif obstrué non signalé');
       });
+      await testAsync('workers : balayage, progression, annulation et erreur', async () => {
+        const s = rigidScene(); s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
+        s.boxes[0].x = .25; const point = { x: 1.5, y: 1.5, z: 1 };
+        const progress = [], parallel = await Acoustics.measureResponse(s, point, () => false,
+          (done, total) => progress.push([done, total]), undefined, { step: 4, parallel: true });
+        const serial = await Acoustics.measureResponse(s, point, () => false, () => {}, undefined, { step: 4 });
+        assert(parallel.length === 48 && parallel.at(-1).frequency === 200 && parallel.every((p, i) =>
+          p.frequency === serial[i].frequency && Math.abs(p.db - serial[i].db) < .02), 'courbe parallèle différente du solveur séquentiel');
+        assert(progress.length === 48 && progress.every(([done, total], i) => done === i + 1 && total === 48),
+          'progression parallèle incorrecte');
+        let cancelled = false, calls = 0, aborted = false;
+        try {
+          await Acoustics.measureResponse(s, point, () => cancelled, () => { calls++; cancelled = true; }, undefined, { step: 4, parallel: true });
+        } catch (error) { aborted = error.name === 'AbortError'; }
+        assert(aborted && calls === 1, 'balayage parallèle non annulé après la première fréquence');
+        s.boxes[0].y = 0;
+        let blocked = false;
+        try { await Acoustics.measureResponse(s, point, () => false, () => {}, undefined, { step: 4, parallel: true }); }
+        catch (error) { blocked = /parallèle impossible/.test(error.message) && /obstrué/.test(error.message); }
+        assert(blocked, 'erreur du worker non signalée');
+      });
       await testAsync('coffrets rigides : bande complète, masque intérieur et symétrie à Q élevé', async () => {
         const s = rigidScene(); s.room.q = 100; s.slice = .25;
         s.cabinetObstacles = false;
@@ -3259,6 +3280,13 @@
           childDoc.getElementById('mic-calculate').click();
           await waitFor(() => /^186 points/.test(childDoc.getElementById('mic-status').textContent));
           assert(plot.dataset.preview === 'false' && childDoc.getElementById('mic-progress').max === 186, 'résultat final encore marqué provisoire');
+          step.value = '5'; step.dispatchEvent(new child.Event('change', { bubbles: true }));
+          const parallel = childDoc.getElementById('mic-parallel'); parallel.checked = true;
+          childDoc.getElementById('mic-calculate').click();
+          assert(parallel.disabled, 'mode parallèle modifiable pendant le calcul');
+          await waitFor(() => /^38 points/.test(childDoc.getElementById('mic-status').textContent));
+          assert(!parallel.disabled && /calcul parallèle/.test(childDoc.getElementById('mic-status').textContent),
+            'résultat parallèle ou durée non affiché');
         } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
       });
       await testAsync('micro interface : effacement immédiat pendant le glissement et reprise aperçu puis courbe précise', async () => {

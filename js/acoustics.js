@@ -2,6 +2,8 @@
   'use strict';
   const frequencyRange = Object.freeze({ min: 15, max: 200, step: 1 });
   const previewFrequencies = Object.freeze([15, 20, 25, 31, 40, 50, 63, 80, 100, 125, 160, 200]);
+  const workerUrl = typeof document !== 'undefined' && document.currentScript
+    ? new URL('measurement-worker.js?v=parallel-sweep-v1', document.currentScript.src).href : null;
   let measurementCache, mapCache;
 
   function validate(s, formatLength) {
@@ -122,14 +124,56 @@
     validateMeasurement(s, point, cancelled);
     return NumericalAcoustics.calculate(s, false, cancelled, point);
   }
-  async function measureResponse(s, point, cancelled = () => false, progress = () => {}, preview, { step = 1, previewOnly = false } = {}) {
+  async function parallelSweep(s, point, frequencies, cancelled, progress) {
+    if (typeof Worker === 'undefined' || !workerUrl) throw new Error('Calcul parallèle indisponible : utilisez le mode normal ou ouvrez le projet via un serveur local.');
+    const count = Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2), frequencies.length);
+    const workers = [], samples = new Array(frequencies.length);
+    let timer, completed = 0;
+    try {
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const fail = error => { if (!settled) { settled = true; reject(error); } };
+        timer = setInterval(() => {
+          if (cancelled()) fail(new DOMException('Mesure remplacée.', 'AbortError'));
+        }, 50);
+        for (let i = 0; i < count; i++) {
+          const worker = new Worker(workerUrl);
+          workers.push(worker);
+          worker.onerror = event => { event.preventDefault(); fail(new Error('Calcul parallèle impossible : ' + (event.message || 'erreur du worker.'))); };
+          worker.onmessageerror = () => fail(new Error('Calcul parallèle impossible : réponse du worker illisible.'));
+          worker.onmessage = event => {
+            if (settled) return;
+            if (cancelled()) { fail(new DOMException('Mesure remplacée.', 'AbortError')); return; }
+            const data = event.data;
+            if (data && data.error) { fail(new Error('Calcul parallèle impossible : ' + data.error)); return; }
+            if (!data || !Number.isInteger(data.index) || data.index < 0 || data.index >= frequencies.length
+              || samples[data.index] !== undefined || !Number.isFinite(data.power) || data.power < 0) {
+              fail(new Error('Calcul parallèle impossible : résultat du worker invalide.')); return;
+            }
+            samples[data.index] = { frequency: frequencies[data.index], power: data.power };
+            try { progress(++completed, frequencies.length); } catch (error) { fail(error); return; }
+            if (completed === frequencies.length) { settled = true; resolve(); }
+          };
+          const start = Math.floor(i * frequencies.length / count), end = Math.floor((i + 1) * frequencies.length / count);
+          worker.postMessage({ state: s, point, frequencies: frequencies.slice(start, end), start });
+        }
+      });
+    } finally {
+      clearInterval(timer); workers.forEach(worker => worker.terminate());
+    }
+    return samples;
+  }
+  async function measureResponse(s, point, cancelled = () => false, progress = () => {}, preview, { step = 1, previewOnly = false, parallel = false } = {}) {
     if (!Number.isInteger(step) || step < 1 || step > 5) throw new Error('Microphone : le pas doit être un entier de 1 à 5 Hz.');
     if (previewOnly && typeof preview !== 'function') throw new Error('Microphone : fonction d’aperçu requise.');
     validateMeasurement(s, point, cancelled);
-    const key = JSON.stringify([s.room, s.boxes]);
-    if (!measurementCache || measurementCache.key !== key)
-      measurementCache = { key, numerical: NumericalAcoustics.prepare(JSON.parse(JSON.stringify(s)), { cacheFrequencies: true }) };
-    const numerical = measurementCache.numerical;
+    let numerical;
+    if (preview || !parallel) {
+      const key = JSON.stringify([s.room, s.boxes]);
+      if (!measurementCache || measurementCache.key !== key)
+        measurementCache = { key, numerical: NumericalAcoustics.prepare(JSON.parse(JSON.stringify(s)), { cacheFrequencies: true }) };
+      numerical = measurementCache.numerical;
+    }
     if (preview) {
       const coarse = [];
       for (const frequency of previewFrequencies) {
@@ -143,17 +187,21 @@
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
       if (previewOnly) return;
     }
-    const samples = [], frequencies = [];
+    let samples = [];
+    const frequencies = [];
     for (let frequency = frequencyRange.min; frequency <= frequencyRange.max; frequency += step) frequencies.push(frequency);
     if (frequencies[frequencies.length - 1] !== frequencyRange.max) frequencies.push(frequencyRange.max);
     const total = frequencies.length;
-    let lastYield = performance.now();
-    for (const frequency of frequencies) {
-      if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
-      const p = await numerical(frequency, point, cancelled);
-      samples.push({ frequency, power: p.re * p.re + p.im * p.im });
-      progress(samples.length, total);
-      if (performance.now() - lastYield >= 12) { await new Promise(resolve => setTimeout(resolve, 0)); lastYield = performance.now(); }
+    if (parallel) samples = await parallelSweep(s, point, frequencies, cancelled, progress);
+    else {
+      let lastYield = performance.now();
+      for (const frequency of frequencies) {
+        if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+        const p = await numerical(frequency, point, cancelled);
+        samples.push({ frequency, power: p.re * p.re + p.im * p.im });
+        progress(samples.length, total);
+        if (performance.now() - lastYield >= 12) { await new Promise(resolve => setTimeout(resolve, 0)); lastYield = performance.now(); }
+      }
     }
     if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
     const maximum = Math.max(...samples.map(p => p.power));

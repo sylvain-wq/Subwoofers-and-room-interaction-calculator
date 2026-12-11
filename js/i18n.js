@@ -2,6 +2,16 @@
   'use strict';
   let language = 'fr';
   const english = {
+    "Calcul parallèle expérimental": "Experimental parallel calculation",
+    "Le calcul parallèle utilise jusqu’à quatre workers et davantage de mémoire. Il ne réutilise pas les calculs en cache et peut être plus lent selon l’appareil.": "Parallel calculation uses up to four workers and more memory. It does not reuse cached calculations and may be slower on some devices.",
+    "Calcul parallèle indisponible : utilisez le mode normal ou ouvrez le projet via un serveur local.": "Parallel calculation unavailable: use normal mode or open the project through a local server.",
+    "Calcul parallèle impossible :": "Parallel calculation failed:",
+    "erreur du worker.": "worker error.",
+    "réponse du worker illisible.": "unreadable worker response.",
+    "résultat du worker invalide.": "invalid worker result.",
+    "calcul parallèle": "parallel calculation",
+    "calcul normal": "normal calculation",
+    "durée :": "duration:",
     "Sourdine": "Mute",
     "La sourdine concerne uniquement ce sub, même dans un array.": "Mute applies only to this subwoofer, even in an array.",
     "Tous les subs sont en sourdine : aucune carte ni réponse à afficher.": "All subwoofers are muted: no map or response to display.",

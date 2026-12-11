@@ -640,7 +640,7 @@
     if (!moving && key === measurementKey) { drawMicrophoneCurve(); return; }
     measurementKey = moving ? '' : key; clearTimeout(measurementTimer);
     $('mic-progress').hidden = true; $('mic-progress').value = 0;
-    $('mic-calculate').disabled = true; $('mic-step').disabled = false; measurementPhase = 'idle';
+    $('mic-calculate').disabled = true; $('mic-step').disabled = false; $('mic-parallel').disabled = false; measurementPhase = 'idle';
     const request = ++measurementRequest;
     measuredCurve = null; previewCurve = null; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
     $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
@@ -701,8 +701,9 @@
   $('mic-calculate').addEventListener('click', async () => {
     if (measurementPhase !== 'ready' && measurementPhase !== 'done') return;
     const snapshot = clone(state), step = snapshot.microphone.step === undefined ? 1 : snapshot.microphone.step;
+    const parallel = $('mic-parallel').checked, started = performance.now();
     const request = ++measurementRequest, cancelled = () => request !== measurementRequest;
-    measurementPhase = 'final'; $('mic-calculate').disabled = true; $('mic-step').disabled = true;
+    measurementPhase = 'final'; $('mic-calculate').disabled = true; $('mic-step').disabled = true; $('mic-parallel').disabled = true;
     $('mic-progress').max = Math.ceil((band.max - band.min) / step) + 1;
     $('mic-progress').value = 0; $('mic-progress').hidden = false;
     $('mic-status').textContent = 'Calcul final en cours : 0 / ' + $('mic-progress').max + ' fréquences…';
@@ -712,18 +713,19 @@
           $('mic-status').textContent = 'Calcul final en cours : ' + done + ' / ' + total + ' fréquences…';
           $('mic-progress').max = total; $('mic-progress').value = done;
         }
-      }, undefined, { step });
+      }, undefined, { step, parallel });
       if (cancelled()) return;
       measuredCurve = curve; measurementPreview = false; $('mic-plot').dataset.preview = 'false';
       measurementPhase = 'done';
-      $('mic-status').textContent = curve.length + ' points · pas ' + step + ' Hz · maximum de la courbe = 0 dB · volumes finis 3D · coffrets rigides';
+      $('mic-status').textContent = curve.length + ' points · pas ' + step + ' Hz · maximum de la courbe = 0 dB · volumes finis 3D · coffrets rigides'
+        + (parallel ? ' · calcul parallèle' : ' · calcul normal') + ' · durée : ' + ((performance.now() - started) / 1000).toFixed(1) + ' s';
     } catch (error) {
       if (cancelled()) return;
       measurementPhase = 'ready'; $('mic-progress').hidden = true; $('mic-progress').value = 0;
       measuredCurve = previewCurve; measurementPreview = true; $('mic-plot').dataset.preview = 'true';
       $('mic-status').textContent = 'Mesure impossible : ' + error.message;
     }
-    $('mic-calculate').disabled = false; $('mic-step').disabled = false; drawMicrophoneCurve();
+    $('mic-calculate').disabled = false; $('mic-step').disabled = false; $('mic-parallel').disabled = false; drawMicrophoneCurve();
   });
   function constrainMicrophone(start, target) {
     const at = f => ({ ...start, x: start.x + (target.x - start.x) * f, y: start.y + (target.y - start.y) * f, z: start.z + (target.z - start.z) * f });
