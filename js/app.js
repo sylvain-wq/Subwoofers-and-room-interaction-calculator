@@ -259,7 +259,12 @@
       members.forEach(index => icons.appendChild(subwooferIcon(state.boxes[index])));
       const text = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
       name.textContent = names;
-      detail.textContent = (b.arrayId ? 'Array A' + b.arrayId : '') + (Assemblies.locked(state.boxes, i) ? (b.arrayId ? ' · ' : '') + 'Verrouillé' : '');
+      const details = [];
+      if (b.arrayId) details.push('Array A' + b.arrayId);
+      if (Assemblies.locked(state.boxes, i)) details.push('Verrouillé');
+      const muted = members.filter(index => state.boxes[index].muted).map(index => 'S' + (index + 1));
+      if (muted.length) details.push(muted.join(' + ') + ' · Sourdine');
+      detail.textContent = details.join(' · ');
       button.title = members.map(index => {
         const box = state.boxes[index];
         return 'S' + (index + 1) + ' · ' + box.emitters.length + ' HP · ' + formatLength(box.w, 'box-w') + ' × ' + formatLength(box.d, 'box-d') + ' × ' + formatLength(box.h, 'box-h');
@@ -422,6 +427,7 @@
     $('unlock-sub').disabled = !locked;
     $('lock-sub').setAttribute('aria-pressed', String(locked));
     $('unlock-sub').setAttribute('aria-pressed', String(!locked));
+    $('mute-sub').setAttribute('aria-pressed', String(!!(b && b.muted)));
     $('raise-sub').disabled = locked;
     $('raise-sub').setAttribute('aria-pressed', String(document.querySelector('input[name="placement-tool"][value="raise"]').checked));
     $('sub-height').disabled = locked;
@@ -536,6 +542,10 @@
     $('calculation-status').textContent = state.boxes.length ? 'Calcul en cours…' : 'Pièce vide : créez un subwoofer pour afficher la carte sonore.';
     draw();
     if (!state.boxes.length) return;
+    if (state.boxes.every(box => box.muted)) {
+      $('calculation-status').textContent = 'Tous les subs sont en sourdine : aucune carte ni réponse à afficher.';
+      return;
+    }
     timer = setTimeout(async () => {
       try {
         const mode = heatmapMode(), volume = mode === 'volume';
@@ -550,7 +560,7 @@
             + (map.cabinetVolumeError > .15 ? ' · attention : volume des coffrets approximé à plus de 15 %' : '')
             + (map.overlappingCabinets ? ' · attention : coffrets superposés, volumes réunis' : '') : '')
           + (343 / state.frequency / Math.max(...map.spacing) < 6 ? ' · attention : grille grossière pour cette fréquence' : '') : map.modes + ' modes';
-        $('calculation-status').textContent = model + ' · ' + state.boxes.reduce((sum, b) => sum + b.emitters.length, 0) + ' surface(s) émissive(s) · ' + (volume ? 'volume 3D' : mode === 'vertical' ? 'coupe verticale' : 'coupe horizontale') + ' · grille ' + grid + ' · maximum du ' + (volume ? 'volume' : 'plan') + ' = 0 dB';
+        $('calculation-status').textContent = model + ' · ' + state.boxes.reduce((sum, b) => sum + (b.muted ? 0 : b.emitters.length), 0) + ' surface(s) émissive(s) · ' + (volume ? 'volume 3D' : mode === 'vertical' ? 'coupe verticale' : 'coupe horizontale') + ' · grille ' + grid + ' · maximum du ' + (volume ? 'volume' : 'plan') + ' = 0 dB';
       } catch (error) {
         if (request !== calculation) return;
         map = null;
@@ -636,6 +646,10 @@
     $('mic-response').hidden = !state.microphone.enabled; drawMicrophoneCurve();
     if (!state.microphone.enabled) { $('mic-status').textContent = 'Microphone désactivé.'; return; }
     if (!state.boxes.length) { $('mic-status').textContent = 'Ajoutez un subwoofer pour mesurer une réponse.'; return; }
+    if (state.boxes.every(box => box.muted)) {
+      $('mic-status').textContent = 'Tous les subs sont en sourdine : aucune carte ni réponse à afficher.';
+      return;
+    }
     if (moving) {
       $('mic-status').textContent = 'Déplacez le microphone, puis relâchez pour recalculer la réponse.';
       return;
@@ -1095,6 +1109,11 @@
   }
   $('lock-sub').addEventListener('click', () => setLocked(true));
   $('unlock-sub').addEventListener('click', () => setLocked(false));
+  $('mute-sub').addEventListener('click', () => {
+    if (!sceneSelected || !state.boxes[selected] || !commit()) return;
+    state.boxes[selected].muted = !state.boxes[selected].muted;
+    fill(); schedule();
+  });
   $('raise-sub').addEventListener('click', () => {
     if (!sceneSelected || Assemblies.locked(state.boxes, selected)) return;
     const active = !document.querySelector('input[name="placement-tool"][value="raise"]').checked;

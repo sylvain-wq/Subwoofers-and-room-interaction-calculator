@@ -6,7 +6,7 @@
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
     const room = s.room, k = 2 * Math.PI * s.frequency / 343, limit = 2 * Math.PI * 320 / 343;
     const fields = Array.from({ length: nx * ny * heights.length }, () => [0, 0]);
-    const sources = s.boxes.flatMap(box => {
+    const sources = s.boxes.filter(box => !box.muted).flatMap(box => {
       const h = Acoustics.response(box.driver, s.frequency);
       return RoomGeometry.sourceSamples(box).map(sample => ({
         x: sample.point[0], y: sample.point[1], z: sample.point[2], h: h.map(value => value * sample.weight)

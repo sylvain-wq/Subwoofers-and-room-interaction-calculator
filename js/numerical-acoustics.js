@@ -212,14 +212,14 @@
       if (!sum) throw new Error('Source, microphone ou coupe non résolu par la grille : éloignez le point du toit ou élargissez la branche.');
       return found.map(([i, w]) => [i, w / sum]);
     }
-    const sources = state.boxes.map((box, boxIndex) => ({ driver: box.driver, samples: RoomGeometry.sourceSamples(box).map(sample => {
+    const sources = state.boxes.flatMap((box, boxIndex) => box.muted ? [] : [{ driver: box.driver, samples: RoomGeometry.sourceSamples(box).map(sample => {
       if (boxes.length) {
         const outside = sample.point.map((v, axis) => v + 1e-7 * sample.normal[axis]);
         if (!RoomShape.inside(r, ...outside) || boxes.some(b => RoomGeometry.containsPoint(b, outside)))
           throw new Error('S' + (boxIndex + 1) + ' : haut-parleur obstrué par un mur ou un caisson. Dégagez sa face émissive.');
       }
       return { weight: sample.weight, entries: interpolation(...sample.point, boxes.length ? sample.normal : undefined) };
-    }) }));
+    }) }]);
     async function solveFrequency(frequency, cancelled) {
       const wave = (2 * Math.PI * frequency / 343) ** 2, damping = wave / r.q;
       const multiply = input => {

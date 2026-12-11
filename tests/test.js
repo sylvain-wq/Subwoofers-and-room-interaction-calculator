@@ -3042,6 +3042,33 @@
           && near(stored.re, activeOnly.re, 1e-12) && near(stored.im, activeOnly.im, 1e-12),
         'un sub entreposé modifie le champ acoustique');
       });
+      await testAsync('sourdine : sources indépendantes et coffrets conservés', async () => {
+        const s = rigidScene(), second = JSON.parse(JSON.stringify(s.boxes[0]));
+        s.boxes[0].x = .4; second.x = 1.4; s.boxes.push(second);
+        const point = { x: 1, y: 2, z: 1.2 }, both = await Acoustics.pressure(s, point), bothMap = await Acoustics.calculateVolume(s);
+        s.boxes[0].muted = true;
+        const onlySecond = await Acoustics.pressure(s, point), map = await Acoustics.calculateVolume(s);
+        assert(near(map.occupiedVolume, .25, 1e-10), 'coffret en sourdine retiré du maillage');
+        assert(map.values.some((v, i) => v !== null && bothMap.values[i] !== null && Math.abs(v - bothMap.values[i]) > .1),
+          'carte non recalculée après la mise en sourdine');
+        s.boxes[0].muted = false; s.boxes[1].muted = true;
+        const onlyFirst = await Acoustics.pressure(s, point);
+        assert(Math.hypot(both.re - onlyFirst.re - onlySecond.re, both.im - onlyFirst.im - onlySecond.im)
+          / Math.hypot(both.re, both.im) < 1e-4, 'sourdine sans effet sur la somme des sources');
+        s.boxes[0].muted = true;
+        for (const calculate of [() => Acoustics.calculateVolume(s), () => Acoustics.pressure(s, point), () => Acoustics.measureResponse(s, point)]) {
+          let rejected = false; try { await calculate(); } catch (error) { rejected = /sourdine/.test(error.message); }
+          assert(rejected, 'silence total non signalé');
+        }
+        s.boxes[0].muted = 'true';
+        let invalid = false; try { Acoustics.validate(s); } catch (error) { invalid = /sourdine/.test(error.message); }
+        assert(invalid, 'état de sourdine invalide accepté');
+        s.boxes[0].muted = true; s.boxes[1].muted = false; s.boxes[0].y = 0;
+        await Acoustics.pressure(s, point);
+        s.boxes[0].muted = false;
+        let blocked = false; try { await Acoustics.pressure(s, point); } catch (error) { blocked = /obstrué/.test(error.message); }
+        assert(blocked, 'haut-parleur actif obstrué non signalé');
+      });
       await testAsync('coffrets rigides : bande complète, masque intérieur et symétrie à Q élevé', async () => {
         const s = rigidScene(); s.room.q = 100; s.slice = .25;
         s.cabinetObstacles = false;
@@ -3124,6 +3151,50 @@
         const point = { x: .7, y: 2, z: 1.2 }, all = await Acoustics.pressure(s, point);
         const alone = await Acoustics.pressure({ ...s, boxes: [third] }, point);
         assert(Number.isFinite(all.re) && Number.isFinite(alone.re), 'deux premières sources annulées rejetant la troisième source active');
+      });
+      await testAsync('interface réelle : sourdine individuelle, silence total et restauration', async () => {
+        const target = document.createElement('iframe'), storage = memoryStorage(), project = rigidScene(), key = 'subwoofer-room.project.v2';
+        project.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
+        project.boxes[0].x = .25; project.boxes[0].arrayId = 1; project.boxes[0].locked = true;
+        project.boxes.push({ ...JSON.parse(JSON.stringify(project.boxes[0])), x: .75 });
+        project.microphone = { enabled: true, x: 1.5, y: 1.5, z: 1 };
+        storage.setItem(key, JSON.stringify(project)); document.body.appendChild(target);
+        try {
+          await loadApplication(target, storage);
+          let child = target.contentWindow, doc = target.contentDocument;
+          child.I18n.setLanguage('fr');
+          const el = id => doc.getElementById(id);
+          const waitFor = async condition => {
+            const start = performance.now();
+            while (!condition()) {
+              if (performance.now() - start > 30000) throw new Error(el('calculation-status').textContent);
+              await new Promise(resolve => setTimeout(resolve, 50));
+            }
+          };
+          await waitFor(() => /coffrets maillés/.test(el('calculation-status').textContent));
+          doc.querySelector('.sub-card').click();
+          el('mute-sub').click();
+          assert(el('mute-sub').getAttribute('aria-pressed') === 'true'
+            && child.getComputedStyle(el('mute-sub')).backgroundColor === 'rgb(173, 36, 36)', 'bouton non rouge ou inactif sur un array verrouillé');
+          await waitFor(() => /1 surface\(s\) émissive\(s\)/.test(el('calculation-status').textContent));
+          const select = el('box-select'); select.value = '1'; select.dispatchEvent(new child.Event('change', { bubbles: true }));
+          assert(el('mute-sub').getAttribute('aria-pressed') === 'false' && /S1 · Sourdine/.test(el('sub-list').textContent),
+            'sourdine propagée à tout l’array ou indicateur absent');
+          el('mute-sub').click();
+          assert(/Tous les subs sont en sourdine/.test(el('calculation-status').textContent)
+            && /Tous les subs sont en sourdine/.test(el('mic-status').textContent) && el('mic-calculate').disabled,
+          'ancienne carte ou mesure conservée pendant le silence total');
+          child.dispatchEvent(new child.Event('pagehide'));
+          assert(JSON.parse(storage.getItem(key)).boxes.every(box => box.muted), 'sourdine absente de la sauvegarde');
+          await loadApplication(target, storage); child = target.contentWindow; doc = target.contentDocument; child.I18n.setLanguage('fr');
+          doc.querySelector('.sub-card').click();
+          assert(el('mute-sub').getAttribute('aria-pressed') === 'true' && /sourdine/.test(el('calculation-status').textContent),
+            'sourdine perdue au rechargement');
+          el('mute-sub').click();
+          assert(el('mute-sub').getAttribute('aria-pressed') === 'false', 'désactivation de la sourdine impossible');
+          await waitFor(() => /1 surface\(s\) émissive\(s\)/.test(el('calculation-status').textContent));
+          assert(!/sourdine/.test(el('mic-status').textContent), 'mesure non relancée après désactivation');
+        } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
       });
       await testAsync('interface réelle : Sd par haut-parleur, persistance et ancien choix de modèle ignoré', async () => {
         const target = document.createElement('iframe'), storage = memoryStorage(), project = rigidScene(), key = 'subwoofer-room.project.v2';

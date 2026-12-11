@@ -34,6 +34,7 @@
     function validateBox(b, name, inRoom) {
       if (!b || !b.driver) throw new Error(name + ' : données manquantes.');
       if (b.locked !== undefined && typeof b.locked !== 'boolean') throw new Error(name + ' : verrouillage invalide.');
+      if (b.muted !== undefined && typeof b.muted !== 'boolean') throw new Error(name + ' : état de sourdine invalide.');
       if (b.arrayId !== undefined && (!Number.isSafeInteger(b.arrayId) || b.arrayId < 1)) throw new Error(name + ' : identifiant d’array invalide.');
       length(b.w, .1, 3, name + ', largeur', 'box-w'); length(b.d, .1, 3, name + ', profondeur', 'box-d'); length(b.h, .1, 3, name + ', hauteur', 'box-h');
       number(RoomGeometry.angle(b), -180, 180, name + ', rotation');
@@ -94,6 +95,7 @@
   function calculateMap(s, volume, plane, cancelled) {
     validate(s);
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
+    if (s.boxes.every(box => box.muted)) throw new Error('Tous les subs sont en sourdine : aucune carte ni réponse à afficher.');
     if (plane && (!['x', 'z'].includes(plane.axis) || !Number.isFinite(plane.position)
       || plane.position < 0 || plane.position > s.room[plane.axis])) throw new Error('Position de coupe invalide.');
     const key = JSON.stringify([s.room, s.boxes, s.frequency]);
@@ -113,6 +115,7 @@
     if (s.boxes.some(box => RoomGeometry.containsPoint(box, [point.x, point.y, point.z], 1e-9)))
       throw new Error('Microphone : la capsule est à l’intérieur d’un coffret. Déplacez le microphone.');
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour mesurer une réponse.');
+    if (s.boxes.every(box => box.muted)) throw new Error('Tous les subs sont en sourdine : aucune carte ni réponse à afficher.');
     if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
   }
   function pressure(s, point, cancelled = () => false) {

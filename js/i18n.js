@@ -2,6 +2,10 @@
   'use strict';
   let language = 'fr';
   const english = {
+    "Sourdine": "Mute",
+    "La sourdine concerne uniquement ce sub, même dans un array.": "Mute applies only to this subwoofer, even in an array.",
+    "Tous les subs sont en sourdine : aucune carte ni réponse à afficher.": "All subwoofers are muted: no map or response to display.",
+    "état de sourdine invalide.": "invalid mute state.",
     "Volume 3D": "3D volume",
     "Coupe verticale": "Vertical slice",
     "Type de crossover": "Crossover type",
