@@ -780,9 +780,9 @@
       assert(el('sub-dialog').open && el('sub-dialog-title').textContent === 'Créer S2', 'création sans fenêtre');
       el('sub-cancel').click();
       assert(el('sub-list').children.length === 1 && el('box-select').options.length === 1, 'sub annulé conservé');
-      el('sub-list').querySelector('button svg').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      el('sub-list').querySelector('button canvas').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
       assert(!el('sub-dialog').open && !el('sub-placement').hidden && el('sub-list').querySelector('.sub-card').getAttribute('aria-current') === 'true', 'icône sans sélection rapide');
-      assert(el('sub-list').querySelector('svg').getBoundingClientRect().width <= 36, 'icône de sélection trop grande');
+      assert(el('sub-list').querySelector('canvas').getBoundingClientRect().width <= 36, 'icône de sélection trop grande');
       el('sub-list').querySelector('[data-edit-sub]').click();
       assert(el('sub-dialog').open && el('sub-dialog-title').textContent === 'Modifier S1', 'bouton de modification inaccessible');
       input('driver-gain', -5); el('sub-cancel').click();
@@ -2389,15 +2389,74 @@
           assert(JSON.stringify(roundtrip) === JSON.stringify(grouped), 'array ou géométrie non sauvegardé fidèlement');
         });
       }
+      await testAsync('liste : arrays regroupés, dessins et édition individuelle', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), base = rigidScene().boxes[0];
+        configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
+        configured.microphone.enabled = false;
+        const box = (x, y, z, arrayId) => {
+          const b = { ...JSON.parse(JSON.stringify(base)), x, y, z, angle: 0, locked: false,
+            emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }] };
+          if (arrayId !== undefined) b.arrayId = arrayId; else delete b.arrayId;
+          return b;
+        };
+        configured.boxes = [box(.3, .3, 0, 9), box(1.5, .3, 0, 12), box(.3, .3, .5, 9),
+          box(2.5, 2, 0), box(1.5, .3, .5, 12)];
+        configured.boxes[2].emitters[0].x = .2;
+        configured.boxes[2].driver.gain = -3;
+        try {
+          changeUnit('mm'); await upload(JSON.stringify(configured));
+          const list = el('sub-list');
+          assert(list.children.length === 3 && /S1 \+ S3/.test(list.children[0].textContent)
+            && /Array A9/.test(list.children[0].textContent) && /S2 \+ S5/.test(list.children[1].textContent)
+            && /Array A12/.test(list.children[1].textContent) && /S4/.test(list.children[2].textContent),
+          'groupes non contigus ou caisson individuel incorrects');
+          const icons = list.children[0].querySelectorAll('canvas');
+          assert(icons.length === 2 && icons[0].toDataURL() !== icons[1].toDataURL(), 'dessins des membres non individualisés');
+          assert(list.children[2].querySelectorAll('canvas').length === 1 && list.children[2].querySelector('[data-edit-sub="3"]'),
+            'dessin ou édition directe du caisson individuel absent');
+          const previousWidth = frame.width;
+          try {
+            for (const width of [1200, 390]) {
+              frame.width = width;
+              const card = list.children[0].querySelector('.sub-card').getBoundingClientRect();
+              const summary = list.children[0].querySelector('summary').getBoundingClientRect();
+              assert(Math.abs(summary.top - card.top) < 1 && Math.abs(summary.bottom - card.bottom) < 1
+                && summary.right <= win.innerWidth, 'bouton de choix mal placé à ' + width + ' px');
+            }
+          } finally { frame.width = previousWidth; }
+          change('box-select', 2); list.children[0].querySelector('.sub-card').click();
+          assert(el('box-select').value === '2' && list.children[0].querySelector('.sub-card').getAttribute('aria-current') === 'true',
+            'sélection du membre dans l’array non conservée');
+          let menu = list.children[0].querySelector('details');
+          menu.querySelector('summary').click();
+          assert(menu.open && menu.querySelectorAll('[data-edit-sub]').length === 2, 'choix de membre absent');
+          menu.querySelector('summary').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          assert(!menu.open, 'menu non refermable au clavier');
+          menu.querySelector('summary').click(); menu.querySelector('[data-edit-sub="2"]').click();
+          assert(el('sub-dialog').open && /S3/.test(el('sub-dialog-title').textContent) && Number(el('driver-gain').value) === -3,
+            'mauvais membre ouvert en édition');
+          input('driver-x', 180); input('driver-gain', -8); el('sub-apply').click();
+          const saved = await savedProject();
+          assert(saved.boxes[2].driver.gain === -8 && saved.boxes[0].driver.gain === configured.boxes[0].driver.gain
+            && near(saved.boxes[2].emitters[0].x, .18, 1e-8), 'édition affectant le mauvais membre');
+          assert(list.children[0].querySelectorAll('canvas')[1].toDataURL() !== icons[1].toDataURL(), 'dessin non actualisé après édition');
+          change('box-select', 2); el('detach-array').click();
+          assert(el('sub-list').children.length === 4 && el('sub-list').querySelectorAll('.sub-edit-menu').length === 1,
+            'liste non actualisée après détachement');
+        } finally {
+          if (el('sub-dialog').open) el('sub-cancel').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
       await testAsync('clavier : suppression du seul membre choisi, pièce vide, JSON et recréation', async () => {
         const backup = await savedProject();
-        while (el('sub-list').children.length) {
+        while (el('box-select').options.length) {
           change('box-select', 0); if (!el('unlock-sub').disabled) el('unlock-sub').click();
-          const count = el('sub-list').children.length;
+          const count = el('box-select').options.length;
           key('Delete');
-          assert(el('sub-list').children.length === count - 1, 'suppression du sub choisi impossible');
+          assert(el('box-select').options.length === count - 1, 'suppression du sub choisi impossible');
           key('Delete', { repeat: true });
-          assert(el('sub-list').children.length === count - 1, 'suppression répétée des subs voisins');
+          assert(el('box-select').options.length === count - 1, 'suppression répétée des subs voisins');
         }
         assert(el('sub-placement').hidden && /Pièce vide/.test(el('calculation-status').textContent) && el('error').hidden, 'pièce vide mal gérée');
         const empty = await savedProject(); assert(empty.boxes.length === 0, 'JSON vide impossible');

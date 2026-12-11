@@ -4,7 +4,6 @@
   const band = Acoustics.frequencyRange;
   const heatmapMode = () => document.querySelector('input[name="heatmap-mode"]:checked').value;
   const canvas = $('scene'), ctx = canvas.getContext('2d');
-  const subIcon = '<svg class="object-icon" viewBox="0 0 90 100" aria-hidden="true"><path d="M12 15 62 6l17 12v68L27 97 12 83Z" fill="#282d29" stroke="#788573" stroke-width="2"/><path d="m12 15 15 13 52-10-17-12Z" fill="#69735f"/><path d="M27 28 79 18v68L27 97Z" fill="#444d3f"/><ellipse cx="53" cy="58" rx="20" ry="25" fill="#101613" stroke="#8a9681" stroke-width="3"/><ellipse cx="53" cy="58" rx="14" ry="18" fill="#303a30" stroke="#596650" stroke-width="2"/><ellipse cx="53" cy="58" rx="7" ry="9" fill="#111a13"/><path d="m33 87 12-2m22-5 7-1" stroke="#a5cf2d" stroke-width="2"/></svg>';
   const defaultBox = () => ({ w: .5, d: .5, h: .5, x: .3, y: .2, z: 0, angle: 0,
     emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }],
     driver: { fc: 35, q: .71, gain: 0, delay: 0, invert: false, response: SubResponse.flat() } });
@@ -246,37 +245,65 @@
     $('room-name').textContent = (state.room.shape === 'polygon' ? 'Pièce polygonale' : state.room.shape === 'l' ? 'Pièce en L' : 'Pièce rectangulaire') + (state.room.roof === 'gable' ? ' · toit à deux pans' : '');
     $('room-summary').textContent = ['x', 'y', 'z'].map((key, i) => formatLength(state.room[key], ['room-x', 'room-y', 'room-z'][i])).join(' × ');
     $('sub-list').replaceChildren();
+    const listed = new Set();
     state.boxes.forEach((b, i) => {
+      if (listed.has(i)) return;
+      const members = Assemblies.members(state.boxes, i);
+      members.forEach(index => listed.add(index));
+      const names = members.map(index => 'S' + (index + 1)).join(' + ');
       const item = document.createElement('div'); item.className = 'sub-item';
       const button = document.createElement('button'); button.type = 'button'; button.className = 'sub-card';
-      button.setAttribute('aria-label', 'Sélectionner S' + (i + 1)); button.setAttribute('aria-current', String(sceneSelected && i === selected));
-      button.innerHTML = subIcon;
+      button.setAttribute('aria-label', 'Sélectionner ' + names);
+      button.setAttribute('aria-current', String(sceneSelected && members.includes(selected)));
+      const icons = document.createElement('span'); icons.className = 'sub-card-icons' + (members.length === 1 ? ' single' : '');
+      members.forEach(index => icons.appendChild(subwooferIcon(state.boxes[index])));
       const text = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
-      name.textContent = 'S' + (i + 1);
-      detail.textContent = (b.arrayId ? 'Array A' + b.arrayId : '') + (b.locked ? (b.arrayId ? ' · ' : '') + 'Verrouillé' : '');
-      button.title = b.emitters.length + ' HP · ' + formatLength(b.w, 'box-w') + ' × ' + formatLength(b.d, 'box-d') + ' × ' + formatLength(b.h, 'box-h');
-      text.append(name, detail); button.append(text);
+      name.textContent = names;
+      detail.textContent = (b.arrayId ? 'Array A' + b.arrayId : '') + (Assemblies.locked(state.boxes, i) ? (b.arrayId ? ' · ' : '') + 'Verrouillé' : '');
+      button.title = members.map(index => {
+        const box = state.boxes[index];
+        return 'S' + (index + 1) + ' · ' + box.emitters.length + ' HP · ' + formatLength(box.w, 'box-w') + ' × ' + formatLength(box.d, 'box-d') + ' × ' + formatLength(box.h, 'box-h');
+      }).join('\n');
+      text.append(name, detail); button.append(icons, text);
       button.addEventListener('click', () => {
         if (!commit()) { openSettings('sub', false, true); return; }
-        selected = i; sceneSelected = true; emitterSelected = 0; drag = null; pendingSubClick = null; lockChoices = true;
+        selected = sceneSelected && members.includes(selected) ? selected : i;
+        sceneSelected = true; emitterSelected = 0; drag = null; pendingSubClick = null; lockChoices = true;
         const tool = Assemblies.locked(state.boxes, selected) ? 'view' : 'move';
         document.querySelector('input[name="placement-tool"][value="' + tool + '"]').checked = true;
         fill(); draw(); canvas.focus({ preventScroll: true });
       });
-      const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'sub-edit secondary';
-      edit.dataset.editSub = i; edit.textContent = '✎'; edit.title = 'Modifier S' + (i + 1); edit.setAttribute('aria-label', edit.title);
-      edit.addEventListener('click', () => {
-        if (!commit()) { openSettings('sub', false, true); return; }
-        const previous = selected, previousEmitter = emitterSelected; selected = i; emitterSelected = 0;
-        openSettings('sub');
-        editSnapshot.selected = previous;
-        editSnapshot.emitterSelected = previousEmitter;
-      });
-      item.append(button, edit); $('sub-list').appendChild(item);
+      function editButton(index, label) {
+        const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'sub-edit secondary';
+        edit.dataset.editSub = index; edit.textContent = label;
+        edit.title = 'Modifier S' + (index + 1); edit.setAttribute('aria-label', edit.title);
+        edit.addEventListener('click', () => {
+          if (!commit()) { openSettings('sub', false, true); return; }
+          const previous = selected, previousEmitter = emitterSelected; selected = index; emitterSelected = 0;
+          openSettings('sub');
+          editSnapshot.selected = previous;
+          editSnapshot.emitterSelected = previousEmitter;
+        });
+        return edit;
+      }
+      item.appendChild(button);
+      if (members.length === 1) item.appendChild(editButton(i, '✎'));
+      else {
+        const menu = document.createElement('details'); menu.className = 'sub-edit-menu';
+        const summary = document.createElement('summary'); summary.className = 'sub-edit secondary';
+        summary.textContent = '✎'; summary.title = 'Modifier ' + names; summary.setAttribute('aria-label', summary.title);
+        const choices = document.createElement('div'); choices.className = 'sub-edit-choices';
+        members.forEach(index => choices.appendChild(editButton(index, 'S' + (index + 1))));
+        menu.addEventListener('keydown', event => {
+          if (event.key === 'Escape' && menu.open) { menu.open = false; summary.focus(); event.preventDefault(); event.stopPropagation(); }
+        });
+        menu.append(summary, choices); item.appendChild(menu);
+      }
+      $('sub-list').appendChild(item);
     });
     fillStorage();
   }
-  function storedIcon(original) {
+  function subwooferIcon(original) {
     const box = { ...original, x: 0, y: 0, z: 0, angle: 0 };
     const icon = document.createElement('canvas'); icon.width = 96; icon.height = 96; icon.className = 'object-icon'; icon.setAttribute('aria-hidden', 'true');
     const g = icon.getContext('2d'), width = box.w + .55 * box.d, height = box.h + .3 * box.d;
@@ -308,7 +335,7 @@
         name.textContent = 'Réserve ' + (i + 1) + (group.length > 1 ? ' · ' + (j + 1) : '');
         detail.textContent = group.length > 1 ? 'Array · ' + group.length + ' subs' : '1 sub';
         button.title = formatLength(box.w, 'box-w') + ' × ' + formatLength(box.d, 'box-d') + ' × ' + formatLength(box.h, 'box-h');
-        text.append(name, detail); button.append(storedIcon(box), text);
+        text.append(name, detail); button.append(subwooferIcon(box), text);
         button.addEventListener('click', () => {
           if (!commit()) return;
           storedSelected = i; sceneSelected = false; lockChoices = false; drag = null; pendingSubClick = null;
