@@ -758,8 +758,10 @@
         && github.getAttribute('aria-label') === 'Project GitHub repository (opens in a new tab)', 'lien GitHub incorrect ou non traduit');
       assert(/hold CTRL \+ mouse/.test(doc.querySelector('input[value="view"]').parentElement.textContent), 'geste de rotation non expliqué');
       assert(el('rotate-array').textContent === 'Rotate array by 90°' && /response preview/.test(el('response-preview').getAttribute('aria-label')), 'nouveaux contrôles non traduits');
+      assert(el('mic-calculate').textContent === 'Calculate precision response', 'libellé anglais incorrect');
       win.I18n.setLanguage('fr');
       assert(doc.documentElement.lang === 'fr' && el('language-toggle').textContent === 'English', 'français indisponible');
+      assert(el('mic-calculate').textContent === 'Calculer la réponse de précision', 'libellé français incorrect');
       assert(github.getAttribute('aria-label') === 'Dépôt GitHub du projet (nouvel onglet)', 'accessibilité du lien GitHub non rétablie en français');
     });
     test('scène : pièce unique de 12 × 15 × 8 pieds et liste S1', () => {
