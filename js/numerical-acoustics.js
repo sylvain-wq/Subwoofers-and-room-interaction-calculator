@@ -256,7 +256,7 @@
       }
       return solve(multiply, source, cancelled, previous, preconditioner(mesh, wave, damping));
     }
-    return async function (frequency, point, cancelled = () => false, volume = false, plane) {
+    async function evaluate(frequency, point, cancelled = () => false, volume = false, plane) {
       if (cancelled()) throw new DOMException('Calcul remplacé par une nouvelle configuration.', 'AbortError');
       if (plane && (!['x', 'z'].includes(plane.axis) || !Number.isFinite(plane.position)
         || plane.position < 0 || plane.position > r[plane.axis])) throw new Error('Position de coupe invalide.');
@@ -299,7 +299,16 @@
         method: 'Volumes finis 3D', cells: cells.length, iterations: cached ? 0 : solution.iterations, residual: solution.residual, spacing: [dx, dy, dz],
         xEdges: edges[0], yEdges: edges[1], zEdges: edges[2], cabinetObstacles: boxes.length > 0,
         airVolume: mesh.airVolume, occupiedVolume: mesh.occupiedVolume, cabinetVolumeError: mesh.volumeError, overlappingCabinets: mesh.overlap };
+    }
+    evaluate.cachedSolution = frequency => solutions.get(frequency);
+    evaluate.cacheSolution = (frequency, solution) => {
+      if (!cacheFrequencies || !Number.isInteger(frequency) || frequency < Acoustics.frequencyRange.min || frequency > Acoustics.frequencyRange.max
+        || !solution || !(solution.x instanceof Float64Array) || solution.x.length !== cells.length * 2
+        || !solution.x.every(Number.isFinite) || !Number.isFinite(solution.residual) || !Number.isInteger(solution.iterations) || solution.iterations < 0)
+        throw new Error('Champ parallèle invalide.');
+      solutions.set(frequency, solution);
     };
+    return evaluate;
   }
   async function calculate(state, volume, cancelled = () => false, point) {
     return prepare(state)(state.frequency, point, cancelled, volume);

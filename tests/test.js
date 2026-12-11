@@ -3129,6 +3129,52 @@
         catch (error) { blocked = /parallèle impossible/.test(error.message) && /obstrué/.test(error.message); }
         assert(blocked, 'erreur du worker non signalée');
       });
+      await testAsync('workers : aperçu progressif et champs réutilisés après déplacement', async () => {
+        const s = rigidScene(); s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 21 });
+        s.boxes[0].x = .25; const point = { x: 1.5, y: 1.5, z: 1 }, moved = { ...point, x: 1.3 };
+        const reference = NumericalAcoustics.prepare(s), powers = [];
+        for (const frequency of Acoustics.previewFrequencies) {
+          const p = await reference(frequency, point); powers.push(p.re * p.re + p.im * p.im);
+        }
+        const peak = Math.max(...powers), expected = powers.map(p => 10 * Math.log10(Math.max(p / peak, 1e-12)));
+        const OriginalWorker = globalThis.Worker, originalPrepare = NumericalAcoustics.prepare;
+        let workers = 0, hits = 0, preview;
+        try {
+          NumericalAcoustics.prepare = (...args) => {
+            const prepared = originalPrepare(...args);
+            const measured = async (...values) => { const result = await prepared(...values); if (result.cached) hits++; return result; };
+            measured.cachedSolution = prepared.cachedSolution; measured.cacheSolution = prepared.cacheSolution;
+            return measured;
+          };
+          globalThis.Worker = class extends OriginalWorker { constructor(url) { super(url); workers++; } };
+          const updates = [];
+          await Acoustics.measureResponse(s, point, () => false, () => {}, (curve, done, total) => {
+            assert(total === 12 && curve.length === done && curve.every((p, i) => !i || p.frequency > curve[i - 1].frequency),
+              'aperçu parallèle non trié ou progression incorrecte');
+            updates.push(done); preview = curve;
+          }, { previewOnly: true, parallel: true });
+          assert(workers > 0 && workers <= 4 && updates.length === 12 && preview.every((p, i) =>
+            p.frequency === Acoustics.previewFrequencies[i] && Math.abs(p.db - expected[i]) < .02), 'aperçu parallèle différent du solveur normal');
+          const count = workers; let cached;
+          await Acoustics.measureResponse(s, moved, () => false, () => {}, curve => { cached = curve; }, { previewOnly: true, parallel: true });
+          assert(workers === count && hits === 12 && cached.length === 12 && cached.some((p, i) => Math.abs(p.db - preview[i].db) > .01),
+            'déplacement du micro relançant des workers ou réutilisant la mauvaise pression');
+          let normal;
+          await Acoustics.measureResponse(s, moved, () => false, () => {}, curve => { normal = curve; }, { previewOnly: true });
+          assert(hits === 24 && normal.every((p, i) => Math.abs(p.db - cached[i].db) < 1e-10), 'champs parallèles non réutilisés en mode normal');
+          s.room.q++;
+          let cancelled = false, calls = 0, aborted = false;
+          try {
+            await Acoustics.measureResponse(s, point, () => cancelled, () => {}, () => { calls++; cancelled = true; }, { previewOnly: true, parallel: true });
+          } catch (error) { aborted = error.name === 'AbortError'; }
+          assert(workers > count && aborted && calls === 1, 'invalidation ou annulation de l’aperçu parallèle incorrecte');
+          s.boxes[0].y = 0;
+          let blocked = false;
+          try { await Acoustics.measureResponse(s, point, () => false, () => {}, () => {}, { previewOnly: true, parallel: true }); }
+          catch (error) { blocked = /obstrué/.test(error.message); }
+          assert(blocked, 'erreur de l’aperçu parallèle non signalée');
+        } finally { globalThis.Worker = OriginalWorker; NumericalAcoustics.prepare = originalPrepare; }
+      });
       await testAsync('coffrets rigides : bande complète, masque intérieur et symétrie à Q élevé', async () => {
         const s = rigidScene(); s.room.q = 100; s.slice = .25;
         s.cabinetObstacles = false;
@@ -3402,8 +3448,12 @@
           el('mic-x').value = 1500; el('mic-x').dispatchEvent(new child.Event('input', { bubbles: true }));
           assert(!hasCurve(), 'ancienne courbe conservée après saisie numérique');
           await waitFor(() => requests.length === 6);
-          assert(requests[5].point.x === 1.5, 'coordonnée numérique ignorée');
-          await finishPreview(requests[5]);
+          assert(requests[5].point.x === 1.5 && requests[5].options.parallel, 'coordonnée ou mode parallèle ignoré');
+          el('mic-parallel').checked = false; el('mic-parallel').dispatchEvent(new child.Event('change', { bubbles: true }));
+          assert(requests[5].cancelled(), 'changement de mode sans annulation de l’aperçu');
+          requests[5].resolve(); await waitFor(() => requests.length === 7);
+          assert(!requests[6].options.parallel, 'aperçu normal non relancé');
+          await finishPreview(requests[6]);
           assert(hasCurve() && plot.dataset.preview === 'true', 'aperçu numérique absent');
           child.dispatchEvent(new child.Event('pagehide'));
           assert(JSON.parse(storage.getItem('subwoofer-room.project.v2')).microphone.step === 5, 'pas non sauvegardé');

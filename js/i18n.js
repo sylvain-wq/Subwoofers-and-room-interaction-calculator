@@ -3,9 +3,10 @@
   let language = 'fr';
   const english = {
     "Calcul parallèle expérimental": "Experimental parallel calculation",
-    "Le calcul parallèle utilise jusqu’à quatre workers et davantage de mémoire. Il ne réutilise pas les calculs en cache et peut être plus lent selon l’appareil.": "Parallel calculation uses up to four workers and more memory. It does not reuse cached calculations and may be slower on some devices.",
+    "Le calcul parallèle utilise jusqu’à quatre workers et davantage de mémoire. L’aperçu conserve ses champs pour le micro et le calcul normal ; le calcul précis parallèle ne les réutilise pas et peut être plus lent selon l’appareil.": "Parallel calculation uses up to four workers and more memory. The preview retains its fields for microphone moves and normal calculation; the parallel precision sweep does not reuse them and may be slower on some devices.",
     "Calcul parallèle indisponible : utilisez le mode normal.": "Parallel calculation unavailable: use normal mode.",
     "Calcul parallèle impossible :": "Parallel calculation failed:",
+    "Champ parallèle invalide.": "Invalid parallel field.",
     "erreur du worker.": "worker error.",
     "réponse du worker illisible.": "unreadable worker response.",
     "résultat du worker invalide.": "invalid worker result.",

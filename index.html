@@ -301,7 +301,7 @@
           <progress id="mic-progress" value="0" max="186" aria-label="Progression de la mesure" aria-describedby="mic-status" hidden></progress>
           <p id="mic-status" class="status" role="status" aria-live="polite"></p>
           <small>Jaune en pointillés : aperçu automatique sur 12 fréquences ; bleu continu : résultat du calcul demandé. Un pas plus grand peut manquer des pics étroits. Le dernier intervalle peut être plus court pour inclure 200 Hz.</small>
-          <small>Le calcul parallèle utilise jusqu’à quatre workers et davantage de mémoire. Il ne réutilise pas les calculs en cache et peut être plus lent selon l’appareil.</small>
+          <small>Le calcul parallèle utilise jusqu’à quatre workers et davantage de mémoire. L’aperçu conserve ses champs pour le micro et le calcul normal ; le calcul précis parallèle ne les réutilise pas et peut être plus lent selon l’appareil.</small>
           <small>Pression omnidirectionnelle à la capsule, somme de tous les subs, de 15 à 200 Hz. Maximum de chaque courbe = 0 dB, sans SPL absolu ni lissage ; affichage limité à −60 dB. Le balayage inclut toujours les coffrets et peut être long. Déplacer ou désactiver le micro annule la mesure en cours.</small>
         </section>
       </div>
@@ -444,16 +444,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=file-workers-v1"></script>
+  <script src="js/i18n.js?v=parallel-preview-v1"></script>
   <script src="js/geometry.js?v=file-workers-v1"></script>
   <script src="js/room-shapes.js?v=file-workers-v1"></script>
   <script src="js/assemblies.js?v=tip-sub-v1"></script>
   <script src="js/response.js?v=file-workers-v1"></script>
-  <script src="js/numerical-acoustics.js?v=file-workers-v1"></script>
-  <script src="js/acoustics.js?v=file-workers-v1"></script>
+  <script src="js/numerical-acoustics.js?v=parallel-preview-v1"></script>
+  <script src="js/acoustics.js?v=parallel-preview-v1"></script>
   <script src="js/editors.js?v=stored-edit-v1"></script>
   <script src="js/response-editor.js?v=crossover-v1"></script>
-  <script src="js/app.js?v=parallel-sweep-v1"></script>
+  <script src="js/app.js?v=parallel-preview-v1"></script>
   <script src="js/mouse.js?v=mouse-hideouts-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

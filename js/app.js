@@ -667,7 +667,7 @@
               : 'Aperçu : niveau nul aux fréquences déjà calculées, poursuite du calcul…';
             drawMicrophoneCurve();
           }
-        }, { previewOnly: true });
+        }, { previewOnly: true, parallel: $('mic-parallel').checked });
         if (cancelled()) return;
         measurementPhase = 'ready'; $('mic-calculate').disabled = false;
         $('mic-status').textContent = previewCurve && previewCurve.length
@@ -682,6 +682,12 @@
       drawMicrophoneCurve();
     }, 200);
   }
+  $('mic-parallel').addEventListener('change', () => {
+    if (measurementPhase === 'preview' || measurementPhase === 'idle') {
+      measurementKey = '';
+      scheduleMeasurement();
+    }
+  });
   $('mic-step').addEventListener('change', () => {
     const step = Number($('mic-step').value);
     if (!Number.isInteger(step) || step < 1 || step > 5) {

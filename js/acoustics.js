@@ -125,18 +125,20 @@
   function measurementWorker() {
     self.onmessage = async event => {
       try {
-        const { state, point, frequencies, start } = event.data;
-        const numerical = NumericalAcoustics.prepare(state);
+        const { state, point, frequencies, start, includeFields } = event.data;
+        const numerical = NumericalAcoustics.prepare(state, { cacheFrequencies: includeFields });
         for (let i = 0; i < frequencies.length; i++) {
           const p = await numerical(frequencies[i], point);
-          self.postMessage({ index: start + i, power: p.re * p.re + p.im * p.im });
+          const field = includeFields ? numerical.cachedSolution(frequencies[i]) : undefined;
+          const copy = field && { ...field, x: field.x.slice() };
+          self.postMessage({ index: start + i, power: p.re * p.re + p.im * p.im, field: copy }, copy ? [copy.x.buffer] : []);
         }
       } catch (error) {
         self.postMessage({ error: error.message });
       }
     };
   }
-  async function parallelSweep(s, point, frequencies, cancelled, progress) {
+  async function parallelSweep(s, point, frequencies, cancelled, progress, includeFields = false) {
     if (typeof Worker === 'undefined') throw new Error('Calcul parallèle indisponible : utilisez le mode normal.');
     const count = Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2), frequencies.length);
     const workers = [], samples = new Array(frequencies.length);
@@ -169,11 +171,11 @@
               fail(new Error('Calcul parallèle impossible : résultat du worker invalide.')); return;
             }
             samples[data.index] = { frequency: frequencies[data.index], power: data.power };
-            try { progress(++completed, frequencies.length); } catch (error) { fail(error); return; }
+            try { progress(++completed, frequencies.length, samples[data.index], data.field); } catch (error) { fail(error); return; }
             if (completed === frequencies.length) { settled = true; resolve(); }
           };
           const start = Math.floor(i * frequencies.length / count), end = Math.floor((i + 1) * frequencies.length / count);
-          worker.postMessage({ state: s, point, frequencies: frequencies.slice(start, end), start });
+          worker.postMessage({ state: s, point, frequencies: frequencies.slice(start, end), start, includeFields });
         }
       });
     } finally {
@@ -195,14 +197,23 @@
     }
     if (preview) {
       const coarse = [];
-      for (const frequency of previewFrequencies) {
-        if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
-        const p = await numerical(frequency, point, cancelled);
-        coarse.push({ frequency, power: p.re * p.re + p.im * p.im });
+      const report = sample => {
+        coarse.push(sample); coarse.sort((a, b) => a.frequency - b.frequency);
         const peak = Math.max(...coarse.map(p => p.power));
         preview(peak > 0 ? coarse.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / peak, 1e-12)) })) : [], coarse.length, previewFrequencies.length);
+      };
+      const missing = [];
+      for (const frequency of previewFrequencies) {
+        if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
+        if (parallel && !numerical.cachedSolution(frequency)) { missing.push(frequency); continue; }
+        const p = await numerical(frequency, point, cancelled);
+        report({ frequency, power: p.re * p.re + p.im * p.im });
         await new Promise(resolve => setTimeout(resolve, 0));
       }
+      if (missing.length) await parallelSweep(s, point, missing, cancelled, (_, __, sample, field) => {
+        numerical.cacheSolution(sample.frequency, field);
+        report(sample);
+      }, true);
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
       if (previewOnly) return;
     }
