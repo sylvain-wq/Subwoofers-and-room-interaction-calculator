@@ -117,6 +117,8 @@
   function readProject(text) {
     const next = JSON.parse(text);
     if (next.version !== 1 && next.version !== 2) throw new Error('Version de projet non prise en charge.');
+    if (next.name !== undefined && (typeof next.name !== 'string' || next.name.length > 100))
+      throw new Error('Nom du projet invalide (100 caractères maximum).');
     Acoustics.validate(next, formatLength);
     next.room = RoomShape.normalize(next.room);
     if (!next.microphone) next.microphone = defaultMicrophone(next.room);
@@ -259,6 +261,7 @@
     });
   }
   function fill() {
+    $('project-name').value = state.name || '';
     const box = state.boxes[selected];
     if (!box) sceneSelected = false;
     else emitterSelected = Math.min(emitterSelected, box.emitters.length - 1);
@@ -1166,10 +1169,18 @@
       drag = null; showError(''); fill(); schedule();
     } catch (error) { showError(error.message); }
   });
+  $('project-name').addEventListener('input', () => {
+    if ($('project-name').value) state.name = $('project-name').value;
+    else delete state.name;
+    queuePersistence();
+  });
   $('save').addEventListener('click', () => {
     if (!commit()) return;
+    let filename = (state.name || '').trim().replace(/\.json$/i, '').replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, '-').replace(/[. ]+$/, '');
+    if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(filename)) filename = '_' + filename;
+    if (!filename) filename = 'caissons-en-piece';
     const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a'); link.href = url; link.download = 'caissons-en-piece.json'; link.click();
+    const link = document.createElement('a'); link.href = url; link.download = filename + '.json'; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('open').addEventListener('click', () => $('load').click());

@@ -1813,6 +1813,41 @@
         await read;
         await Promise.resolve();
       };
+      await testAsync('projet : nom, fichier JSON, import et sauvegarde locale', async () => {
+        const backup = await savedProject(), originalCreateURL = win.URL.createObjectURL, originalClick = win.HTMLAnchorElement.prototype.click;
+        const filename = () => {
+          let result;
+          win.URL.createObjectURL = () => 'blob:test';
+          win.HTMLAnchorElement.prototype.click = function () { result = this.download; };
+          try { el('save').click(); return result; }
+          finally { win.URL.createObjectURL = originalCreateURL; win.HTMLAnchorElement.prototype.click = originalClick; }
+        };
+        try {
+          const legacy = { ...backup }; delete legacy.name;
+          await upload(JSON.stringify(legacy));
+          assert(el('project-name').value === '' && filename() === 'caissons-en-piece.json', 'ancien projet ou nom par défaut incorrect');
+          input('project-name', 'Salle été : 1.json');
+          assert(filename() === 'Salle été - 1.json' && (await savedProject()).name === 'Salle été : 1.json', 'nom ou fichier exporté incorrect');
+          win.dispatchEvent(new win.Event('pagehide'));
+          const memory = memoryStorage(), target = document.createElement('iframe');
+          memory.setItem('subwoofer-room.project.v2', win.localStorage.getItem('subwoofer-room.project.v2'));
+          document.body.appendChild(target);
+          try {
+            await loadApplication(target, memory, true);
+            assert(target.contentDocument.getElementById('project-name').value === 'Salle été : 1.json', 'nom perdu au rechargement local');
+          } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
+          const named = await savedProject();
+          await upload(JSON.stringify(legacy)); await upload(JSON.stringify(named));
+          assert(el('project-name').value === named.name, 'nom perdu à l’import JSON');
+          await upload(JSON.stringify({ ...named, name: 7 }));
+          assert(!el('error').hidden && el('project-name').value === named.name, 'nom invalide accepté ou projet remplacé');
+          input('project-name', 'CON'); assert(filename() === '_CON.json', 'nom réservé non adapté');
+          input('project-name', ''); assert(filename() === 'caissons-en-piece.json' && !('name' in await savedProject()), 'nom effacé non conservé');
+          win.I18n.setLanguage('en');
+          assert(el('project-name').parentElement.textContent.trim() === 'Project name', 'étiquette anglaise absente');
+          win.I18n.setLanguage('fr');
+        } finally { win.I18n.setLanguage('fr'); await upload(JSON.stringify(backup)); }
+      });
       const uploadCsv = async content => {
         const transfer = new win.DataTransfer();
         transfer.items.add(new win.File([content], 'reponse.csv', { type: 'text/csv' }));

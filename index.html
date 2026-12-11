@@ -155,6 +155,7 @@
       </dialog>
       <section>
         <h3>Projet</h3>
+        <label>Nom du projet<input id="project-name" type="text" maxlength="100" autocomplete="off"></label>
         <div class="buttons"><button type="button" id="save" class="secondary">Enregistrer JSON</button><button type="button" id="open" class="secondary">Ouvrir JSON</button><input id="load" type="file" accept=".json,application/json" hidden></div>
         <small id="storage-status" role="status">Sauvegarde automatique locale après modification. Gardez aussi une copie JSON.</small>
         <small id="mouse-storage-status" role="status" hidden></small>
@@ -397,7 +398,7 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=sub-storage-v1"></script>
+  <script src="js/i18n.js?v=project-name-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=movable-slices-v1"></script>
   <script src="js/assemblies.js?v=sub-storage-v1"></script>
@@ -406,7 +407,7 @@
   <script src="js/acoustics.js?v=sub-storage-v1"></script>
   <script src="js/editors.js?v=room-plan-orientation-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=sub-storage-v1"></script>
+  <script src="js/app.js?v=project-name-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

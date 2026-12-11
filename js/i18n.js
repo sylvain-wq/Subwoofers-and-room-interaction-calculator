@@ -2,6 +2,8 @@
   'use strict';
   let language = 'fr';
   const english = {
+    "Nom du projet": "Project name",
+    "Nom du projet invalide (100 caractères maximum).": "Invalid project name (maximum 100 characters).",
     "Entreposage": "Storage",
     "Envoyer en entreposage": "Send to storage",
     "Un array est entreposé et ramené au complet.": "An array is stored and returned as a whole.",
