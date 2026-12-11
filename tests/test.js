@@ -465,6 +465,36 @@
     assert(Assemblies.contact(moved[0], stacked) && !Assemblies.contact(moved[0], { ...moved[0] }), 'contact vertical ou chevauchement mal détecté');
     assert(Assemblies.detach(boxes, 0).every(box => box.arrayId === undefined), 'dernier membre resté dans un array');
   });
+  test('entreposage : validation indépendante de la pièce et limite distincte', () => {
+    const s = rigidScene(), box = JSON.parse(JSON.stringify(s.boxes[0]));
+    s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 }); s.boxes = [];
+    box.x = 2.5;
+    s.storage = Array.from({ length: 20 }, () => [JSON.parse(JSON.stringify(box))]);
+    Acoustics.validate(s);
+    for (const storage of [null, {}, [[]], [[box, { ...box, arrayId: 2 }]], [[{ ...box, x: NaN }]]]) {
+      s.storage = storage;
+      let rejected = false; try { Acoustics.validate(s); } catch (error) { rejected = true; }
+      assert(rejected, 'données entreposées invalides acceptées');
+    }
+  });
+  test('entreposage : retour au sol, array intact, conflits et espace insuffisant', () => {
+    const s = rigidScene(), base = s.boxes[0];
+    s.room = RoomShape.normalize({ x: 4, y: 4, z: 2.4, q: 20 });
+    const active = [{ ...JSON.parse(JSON.stringify(base)), x: .2, y: .2, arrayId: 1 }];
+    const group = [{ ...JSON.parse(JSON.stringify(base)), x: 2, y: 2, z: .5, arrayId: 1 },
+      { ...JSON.parse(JSON.stringify(base)), x: 2, y: 2, z: 1, arrayId: 1 }];
+    const before = JSON.stringify([active, group]), result = Assemblies.restore(active, group, s.room), placed = result.slice(1);
+    assert(placed.length === 2 && placed[0].arrayId === placed[1].arrayId && placed[0].arrayId !== active[0].arrayId
+      && near(placed[0].z, 0, 1e-10) && near(placed[1].z, .5, 1e-10)
+      && !placed.some(b => Assemblies.collides(b, active[0])) && JSON.stringify([active, group]) === before,
+    'retour de l’array invalide ou modification des originaux');
+    Acoustics.validate({ ...s, boxes: result });
+    const full = [{ ...base, w: 2, d: 2, h: 1, x: 0, y: 0, z: 0 }], smallRoom = RoomShape.normalize({ x: 2, y: 2, z: 2.4, q: 20 });
+    let noSpace = false, limit = false;
+    try { Assemblies.restore(full, [base], smallRoom); } catch (e) { noSpace = /Aucun emplacement libre/.test(e.message); }
+    try { Assemblies.restore(Array(15).fill(base), group, s.room); } catch (e) { limit = /maximum 16/.test(e.message); }
+    assert(noSpace && limit, 'absence de place ou limite ignorée');
+  });
   test('arrays : contraintes communes, toit, verrouillage et absence de traversée du L', () => {
     const room = RoomShape.normalize({ x: 4, y: 4, z: 3, q: 20, shape: 'l', notchX: 2, notchY: 2, roof: 'flat' });
     const b = { ...scene().boxes[0], x: 2.75, y: .75, angle: 0 };
@@ -2147,6 +2177,86 @@
           await upload(JSON.stringify(backup));
         }
       });
+      await testAsync('entreposage : array, calcul, sauvegarde et retour en pièce', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), base = rigidScene().boxes[0];
+        base.driver.gain = -7; base.emitters[0].sd = 530;
+        configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
+        configured.boxes = [
+          { ...JSON.parse(JSON.stringify(base)), x: .5, y: .5, z: .5, arrayId: 1 },
+          { ...JSON.parse(JSON.stringify(base)), x: .5, y: .5, z: 1, arrayId: 1 },
+          { ...JSON.parse(JSON.stringify(base)), x: 2.8, y: 2.8, z: 0 }
+        ];
+        configured.microphone.enabled = false; delete configured.storage;
+        try {
+          await upload(JSON.stringify(configured));
+          const imported = await savedProject();
+          el('store-sub').click();
+          const stored = await savedProject();
+          assert(stored.boxes.length === 1 && stored.storage.length === 1 && stored.storage[0].length === 2
+            && JSON.stringify(stored.storage[0]) === JSON.stringify(imported.boxes.slice(0, 2)), 'array ou réglages perdus à l’entreposage');
+          assert(el('storage-list').children.length === 1 && !el('restore-sub').disabled && el('sub-list').children.length === 1, 'sélection ou liste d’entreposage incorrecte');
+          const previousWidth = frame.width, previousLanguage = doc.documentElement.lang;
+          try {
+            for (const width of [1440, 390]) {
+              frame.width = width;
+              for (const [language, title, action] of [['fr', 'Entreposage', 'Envoyer dans la pièce'], ['en', 'Storage', 'Send to room']]) {
+                win.I18n.setLanguage(language);
+                const bounds = doc.querySelector('.sub-storage').getBoundingClientRect();
+                assert(el('storage-title').textContent === title && el('restore-sub').textContent === action
+                  && bounds.left >= 0 && bounds.right <= win.innerWidth && bounds.width > 0,
+                'interface ou traduction de la réserve incorrecte à ' + width + ' px');
+              }
+            }
+          } finally { frame.width = previousWidth; win.I18n.setLanguage(previousLanguage); }
+          const noStorage = JSON.parse(JSON.stringify(stored)); delete noStorage.storage;
+          assert(JSON.stringify(win.Acoustics.calculate(stored).values) === JSON.stringify(win.Acoustics.calculate(noStorage).values), 'subs entreposés inclus dans le calcul');
+          const storageButton = el('storage-list').querySelector('button');
+          key('Delete', {}, storageButton);
+          assert(el('sub-list').children.length === 1, 'suppression clavier dans la pièce depuis la réserve');
+          await new Promise(resolve => setTimeout(resolve, 350));
+          assert(JSON.stringify(JSON.parse(win.localStorage.getItem('subwoofer-room.project.v2')).storage) === JSON.stringify(stored.storage), 'réserve non sauvegardée localement');
+          const memory = memoryStorage(), target = document.createElement('iframe');
+          memory.setItem('subwoofer-room.project.v2', JSON.stringify(stored)); document.body.appendChild(target);
+          try {
+            await loadApplication(target, memory, true);
+            assert(target.contentDocument.getElementById('storage-list').children.length === 1, 'réserve absente au rechargement local');
+          } finally { fixtureStores.delete(target.dataset.storageId); target.remove(); }
+          await upload(JSON.stringify(stored));
+          assert(el('storage-list').children.length === 1 && el('restore-sub').disabled, 'import ou sélection initiale incorrects');
+          el('storage-list').querySelector('button').click(); el('restore-sub').click();
+          const restored = await savedProject(), group = restored.boxes.slice(1);
+          assert(!restored.storage && restored.boxes.length === 3 && group[0].arrayId === group[1].arrayId
+            && near(group[0].z, 0, 1e-10) && near(group[1].z, .5, 1e-10)
+            && group.every(b => !Assemblies.collides(b, restored.boxes[0]))
+            && group[0].driver.gain === -7 && group[0].emitters[0].sd === 530,
+          'retour de l’array ou de ses réglages incorrect');
+          const single = { ...configured, boxes: [configured.boxes[2]] };
+          await upload(JSON.stringify(single)); el('store-sub').click();
+          assert(el('sub-list').children.length === 0 && el('storage-list').children.length === 1, 'entreposage du dernier sub impossible');
+          el('restore-sub').click();
+          assert(el('sub-list').children.length === 1 && el('storage-list').children.length === 0, 'retour depuis une pièce vide impossible');
+        } finally { await upload(JSON.stringify(backup)); }
+      });
+      await testAsync('entreposage : limite et absence de place sans perte', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), base = rigidScene().boxes[0];
+        configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 }); configured.microphone.enabled = false;
+        configured.boxes = Array.from({ length: 15 }, (_, i) => ({ ...JSON.parse(JSON.stringify(base)), x: .2 + i % 4 * .8, y: .2 + Math.floor(i / 4) * .8, z: 0 }));
+        configured.storage = [[{ ...JSON.parse(JSON.stringify(base)), arrayId: 1 }, { ...JSON.parse(JSON.stringify(base)), z: .5, arrayId: 1 }]];
+        try {
+          await upload(JSON.stringify(configured)); el('storage-list').querySelector('button').click(); el('restore-sub').click();
+          assert(!el('error').hidden && /maximum 16/.test(el('error').textContent) && el('sub-list').children.length === 15
+            && el('storage-list').children.length === 1, 'retour au-delà de 16 non bloqué');
+          const full = { ...configured, room: RoomShape.normalize({ x: 2, y: 2, z: 2.6, q: 20 }),
+            boxes: [{ ...JSON.parse(JSON.stringify(base)), x: 0, y: 0, z: 0, w: 2, d: 2, h: 1 }], storage: [[base]] };
+          await upload(JSON.stringify(full)); el('storage-list').querySelector('button').click(); el('restore-sub').click();
+          assert(!el('error').hidden && /Aucun emplacement libre/.test(el('error').textContent)
+            && el('sub-list').children.length === 1 && el('storage-list').children.length === 1, 'absence de place non signalée ou réserve perdue');
+          const invalid = { ...full, storage: [[]] };
+          await upload(JSON.stringify(invalid));
+          assert(!el('error').hidden && /Entreposage/.test(el('error').textContent)
+            && el('sub-list').children.length === 1 && el('storage-list').children.length === 1, 'projet invalide remplaçant la réserve');
+        } finally { await upload(JSON.stringify(backup)); }
+      });
       await testAsync('micro : balayage 15–200 Hz, référence unique et annulation', async () => {
         const s = rigidScene(), point = { x: .6, y: .8, z: .7 };
         s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
@@ -2354,6 +2464,18 @@
         const map = await Acoustics.calculate(s), point = await Acoustics.pressure(s, { x: 3.6, y: 3.6, z: 1.2 });
         assert(map.values.some(Number.isFinite) && map.residual <= 1e-7 && Number.isFinite(point.re) && Number.isFinite(point.im)
           && Math.hypot(point.re, point.im) > 0, 'carte ou mesure à 16 caissons invalide');
+      });
+      await testAsync('acoustique numérique : les subs entreposés ne rayonnent pas', async () => {
+        const s = rigidScene(), box = JSON.parse(JSON.stringify(s.boxes[0]));
+        box.x = 1.2; box.y = 1.2; box.driver.gain = 20;
+        const point = { x: 1, y: 1, z: 1 };
+        s.storage = [[box]];
+        const stored = await Acoustics.pressure(s, point);
+        delete s.storage;
+        const activeOnly = await Acoustics.pressure(s, point);
+        assert(Number.isFinite(stored.re) && Number.isFinite(stored.im)
+          && near(stored.re, activeOnly.re, 1e-12) && near(stored.im, activeOnly.im, 1e-12),
+        'un sub entreposé modifie le champ acoustique');
       });
       await testAsync('coffrets rigides : bande complète, masque intérieur et symétrie à Q élevé', async () => {
         const s = rigidScene(); s.room.q = 100; s.slice = .25;

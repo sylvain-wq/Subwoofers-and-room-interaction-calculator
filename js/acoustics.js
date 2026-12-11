@@ -31,18 +31,21 @@
       if (m.enabled && !RoomShape.inside(RoomShape.normalize(r), m.x, m.y, m.z)) throw new Error('Microphone : le point de mesure doit rester dans le contour de la pièce et sous le toit.');
     }
     if (s.boxes.length > Assemblies.maxBoxes) throw new Error('Le projet peut contenir de 0 à 16 caissons.');
-    s.boxes.forEach((b, i) => {
-      const name = 'S' + (i + 1);
+    function validateBox(b, name, inRoom) {
       if (!b || !b.driver) throw new Error(name + ' : données manquantes.');
       if (b.locked !== undefined && typeof b.locked !== 'boolean') throw new Error(name + ' : verrouillage invalide.');
       if (b.arrayId !== undefined && (!Number.isSafeInteger(b.arrayId) || b.arrayId < 1)) throw new Error(name + ' : identifiant d’array invalide.');
       length(b.w, .1, 3, name + ', largeur', 'box-w'); length(b.d, .1, 3, name + ', profondeur', 'box-d'); length(b.h, .1, 3, name + ', hauteur', 'box-h');
       number(RoomGeometry.angle(b), -180, 180, name + ', rotation');
-      const bounds = RoomGeometry.bounds(b, r);
-      length(b.x, bounds.minX, bounds.maxX, name + ', X', 'box-x');
-      length(b.y, bounds.minY, bounds.maxY, name + ', Y', 'box-y');
-      length(b.z, 0, r.z - b.h, name + ', Z', 'box-z');
-      if (!RoomShape.containsBox(RoomShape.normalize(r), b)) throw new Error(name + ' : le caisson dépasse le contour de la pièce ou le toit incliné.');
+      if (inRoom) {
+        const bounds = RoomGeometry.bounds(b, r);
+        length(b.x, bounds.minX, bounds.maxX, name + ', X', 'box-x');
+        length(b.y, bounds.minY, bounds.maxY, name + ', Y', 'box-y');
+        length(b.z, 0, r.z - b.h, name + ', Z', 'box-z');
+        if (!RoomShape.containsBox(RoomShape.normalize(r), b)) throw new Error(name + ' : le caisson dépasse le contour de la pièce ou le toit incliné.');
+      } else {
+        length(b.x, -15, 30, name + ', X', 'box-x'); length(b.y, -15, 30, name + ', Y', 'box-y'); length(b.z, 0, 8, name + ', Z', 'box-z');
+      }
       const d = b.driver;
       SubResponse.validate(d.response);
       const emitters = RoomGeometry.emitters(b);
@@ -66,7 +69,18 @@
       number(d.fc, 10, 150, name + ', Fc'); number(d.q, .3, 2, name + ', Qtc');
       number(d.gain, -40, 20, name + ', gain'); number(d.delay, 0, 100, name + ', retard');
       if (typeof d.invert !== 'boolean') throw new Error(name + ' : polarité invalide.');
-    });
+    }
+    s.boxes.forEach((b, i) => validateBox(b, 'S' + (i + 1), true));
+    if (s.storage !== undefined) {
+      if (!Array.isArray(s.storage)) throw new Error('Entreposage : format invalide.');
+      s.storage.forEach((group, i) => {
+        if (!Array.isArray(group) || !group.length || group.length > Assemblies.maxBoxes)
+          throw new Error('Entreposage : groupe de caissons invalide.');
+        group.forEach((box, j) => validateBox(box, 'Réserve ' + (i + 1) + ', S' + (j + 1), false));
+        if (group.length > 1 && (group[0].arrayId === undefined || group.some(box => box.arrayId !== group[0].arrayId)))
+          throw new Error('Entreposage : array incohérent.');
+      });
+    }
   }
 
   function response(driver, frequency) {

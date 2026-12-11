@@ -2,6 +2,20 @@
   'use strict';
   let language = 'fr';
   const english = {
+    "Entreposage": "Storage",
+    "Envoyer en entreposage": "Send to storage",
+    "Un array est entreposé et ramené au complet.": "An array is stored and returned as a whole.",
+    "Aucun sub entreposé.": "No stored subwoofers.",
+    "Subs entreposés": "Stored subwoofers",
+    "Envoyer dans la pièce": "Send to room",
+    "Réserve": "Stored",
+    "Sélectionner l’élément entreposé": "Select stored item",
+    "Élément entreposé sélectionné.": "Stored item selected.",
+    "Entreposage : format invalide.": "Storage: invalid format.",
+    "Entreposage : groupe de caissons invalide.": "Storage: invalid enclosure group.",
+    "Entreposage : array incohérent.": "Storage: inconsistent array.",
+    "La pièce peut contenir au maximum 16 subs.": "The room can contain at most 16 subwoofers.",
+    "Aucun emplacement libre au sol pour les subs entreposés. Déplacez des subs ou agrandissez la pièce.": "No free floor position for the stored subwoofers. Move subwoofers or enlarge the room.",
     "Aperçu provisoire en cours": "Preparing provisional preview",
     "Aperçu provisoire": "Provisional preview",
     "pics étroits non résolus.": "narrow peaks unresolved.",

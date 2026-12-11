@@ -175,6 +175,16 @@
     let lines = [[1, 0, minX], [1, 0, maxX], [0, 1, minY], [0, 1, maxY]];
     if (room.shape === 'polygon') for (const poly of footprints) lines.push(...RoomShape.translationLines(poly, RoomShape.polygon(room)));
     const others = nearest ? [] : boxes.filter((b, i) => !indices.includes(i) && RoomShape.containsBox(room, b));
+    function at(x, y) {
+      if (x < minX - RoomShape.tolerance || x > maxX + RoomShape.tolerance || y < minY - RoomShape.tolerance || y > maxY + RoomShape.tolerance) return null;
+      const moved = group.map(b => ({ ...b, x: b.x + x, y: b.y + y }));
+      const z = nearest ? 0 : Math.max(-floor, Math.min(0, ...moved.map(b => RoomShape.maxBase(room, b) - b.z)));
+      moved.forEach(b => { b.z += z; });
+      return moved.every(b => RoomShape.containsBox(room, b)) ? moved : null;
+    }
+    const clear = moved => moved.every(b => others.every(other => !collides(b, other)));
+    const initial = at(...target);
+    if (initial && clear(initial)) return initial;
     const obstacles = others.map(RoomShape.footprint);
     if (room.shape === 'l') obstacles.push([[room.x - room.notchX, room.y - room.notchY], [room.x, room.y - room.notchY], [room.x, room.y], [room.x - room.notchX, room.y]]);
     for (const poly of footprints) for (const obstacle of obstacles) for (const [x, y] of [...axes(poly), ...axes(obstacle)]) {
@@ -199,15 +209,28 @@
     candidates.sort((a, b) => Math.hypot(a[0] - target[0], a[1] - target[1]) - Math.hypot(b[0] - target[0], b[1] - target[1]));
     let fallback = null;
     for (const [x, y] of candidates) {
-      if (x < minX - RoomShape.tolerance || x > maxX + RoomShape.tolerance || y < minY - RoomShape.tolerance || y > maxY + RoomShape.tolerance) continue;
-      const moved = group.map(b => ({ ...b, x: b.x + x, y: b.y + y }));
-      const z = nearest ? 0 : Math.max(-floor, Math.min(0, ...moved.map(b => RoomShape.maxBase(room, b) - b.z)));
-      moved.forEach(b => { b.z += z; });
-      if (!moved.every(b => RoomShape.containsBox(room, b))) continue;
+      const moved = at(x, y);
+      if (!moved) continue;
       if (!fallback) fallback = moved;
-      if (moved.every(b => others.every(other => !collides(b, other)))) return moved;
+      if (clear(moved)) return moved;
     }
     return fallback;
+  }
+  function restore(boxes, group, room) {
+    if (boxes.length + group.length > maxBoxes) throw new Error('La pièce peut contenir au maximum 16 subs.');
+    const used = new Set(boxes.map(b => b.arrayId).filter(id => id !== undefined));
+    let id = 1; while (used.has(id)) id++;
+    const floor = Math.min(...group.map(b => b.z));
+    const incoming = clone(group).map(box => {
+      box.z -= floor;
+      if (group.length > 1) box.arrayId = id; else delete box.arrayId;
+      return box;
+    });
+    const all = [...boxes, ...incoming], indices = incoming.map((_, i) => boxes.length + i);
+    const placed = fitGroup(all, indices, room);
+    if (!placed || placed.some(box => boxes.some(other => collides(box, other))))
+      throw new Error('Aucun emplacement libre au sol pour les subs entreposés. Déplacez des subs ou agrandissez la pièce.');
+    return [...boxes, ...placed];
   }
   function relocate(boxes, room) {
     const result = clone(boxes), done = new Set();
@@ -315,5 +338,5 @@
       return at(Math.min(gap, low));
     } };
   }
-  root.Assemblies = { maxBoxes, members, locked, contact, collides, transform, place, move, rotation, duplicate, attach, detach, heights, relocate, stack, spacing };
+  root.Assemblies = { maxBoxes, members, locked, contact, collides, transform, place, move, rotation, duplicate, attach, detach, heights, relocate, restore, stack, spacing };
 })(globalThis);

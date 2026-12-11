@@ -3,6 +3,7 @@
   const $ = id => document.getElementById(id);
   const band = Acoustics.frequencyRange;
   const canvas = $('scene'), ctx = canvas.getContext('2d');
+  const subIcon = '<svg class="object-icon" viewBox="0 0 90 100" aria-hidden="true"><path d="M12 15 62 6l17 12v68L27 97 12 83Z" fill="#282d29" stroke="#788573" stroke-width="2"/><path d="m12 15 15 13 52-10-17-12Z" fill="#69735f"/><path d="M27 28 79 18v68L27 97Z" fill="#444d3f"/><ellipse cx="53" cy="58" rx="20" ry="25" fill="#101613" stroke="#8a9681" stroke-width="3"/><ellipse cx="53" cy="58" rx="14" ry="18" fill="#303a30" stroke="#596650" stroke-width="2"/><ellipse cx="53" cy="58" rx="7" ry="9" fill="#111a13"/><path d="m33 87 12-2m22-5 7-1" stroke="#a5cf2d" stroke-width="2"/></svg>';
   const defaultBox = () => ({ w: .5, d: .5, h: .5, x: .3, y: .2, z: 0, angle: 0,
     emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }],
     driver: { fc: 35, q: .71, gain: 0, delay: 0, invert: false, response: SubResponse.flat() } });
@@ -14,7 +15,7 @@
   }
   state.microphone = defaultMicrophone(state.room);
   let micHit = null, measuredCurve = null, previewCurve = null, measurementPreview = false, measurementKey = '', measurementRequest = 0, measurementTimer = null, measurementPhase = 'idle';
-  let selected = 0, emitterSelected = 0, yaw = -.55, map = null, timer = null, drag = null, hitFaces = [], system = 'metric';
+  let selected = 0, storedSelected = -1, emitterSelected = 0, yaw = -.55, map = null, timer = null, drag = null, hitFaces = [], system = 'metric';
   const defaultElevation = Math.atan2(.42, .86), projectionLength = Math.hypot(.42, .86);
   let elevation = defaultElevation, zoom = 1, pan = [0, 0], sceneSelected = true, calculation = 0;
   let lockChoices = false, pendingSubClick = null;
@@ -119,7 +120,7 @@
     Acoustics.validate(next, formatLength);
     next.room = RoomShape.normalize(next.room);
     if (!next.microphone) next.microphone = defaultMicrophone(next.room);
-    next.boxes.forEach(box => {
+    [...next.boxes, ...(next.storage || []).flat()].forEach(box => {
       box.angle = RoomGeometry.angle(box);
       box.emitters = RoomGeometry.emitters(box);
       delete box.driver.x; delete box.driver.z;
@@ -200,6 +201,7 @@
   }
   $('edit-room').addEventListener('click', () => { const valid = commit(); openSettings('room', false, !valid); });
   function fillSceneList() {
+    if (sceneSelected) storedSelected = -1;
     $('room-name').textContent = (state.room.shape === 'polygon' ? 'Pièce polygonale' : state.room.shape === 'l' ? 'Pièce en L' : 'Pièce rectangulaire') + (state.room.roof === 'gable' ? ' · toit à deux pans' : '');
     $('room-summary').textContent = ['x', 'y', 'z'].map((key, i) => formatLength(state.room[key], ['room-x', 'room-y', 'room-z'][i])).join(' × ');
     $('sub-list').replaceChildren();
@@ -207,7 +209,7 @@
       const item = document.createElement('div'); item.className = 'sub-item';
       const button = document.createElement('button'); button.type = 'button'; button.className = 'sub-card';
       button.setAttribute('aria-label', 'Sélectionner S' + (i + 1)); button.setAttribute('aria-current', String(sceneSelected && i === selected));
-      button.innerHTML = '<svg class="object-icon" viewBox="0 0 90 100" aria-hidden="true"><path d="M12 15 62 6l17 12v68L27 97 12 83Z" fill="#282d29" stroke="#788573" stroke-width="2"/><path d="m12 15 15 13 52-10-17-12Z" fill="#69735f"/><path d="M27 28 79 18v68L27 97Z" fill="#444d3f"/><ellipse cx="53" cy="58" rx="20" ry="25" fill="#101613" stroke="#8a9681" stroke-width="3"/><ellipse cx="53" cy="58" rx="14" ry="18" fill="#303a30" stroke="#596650" stroke-width="2"/><ellipse cx="53" cy="58" rx="7" ry="9" fill="#111a13"/><path d="m33 87 12-2m22-5 7-1" stroke="#a5cf2d" stroke-width="2"/></svg>';
+      button.innerHTML = subIcon;
       const text = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
       name.textContent = 'S' + (i + 1);
       detail.textContent = (b.arrayId ? 'Array A' + b.arrayId : '') + (b.locked ? (b.arrayId ? ' · ' : '') + 'Verrouillé' : '');
@@ -230,6 +232,30 @@
         editSnapshot.emitterSelected = previousEmitter;
       });
       item.append(button, edit); $('sub-list').appendChild(item);
+    });
+    fillStorage();
+  }
+  function fillStorage() {
+    const groups = state.storage || [];
+    if (storedSelected >= groups.length) storedSelected = -1;
+    $('storage-list').replaceChildren(); $('storage-empty').hidden = groups.length > 0;
+    $('restore-sub').disabled = storedSelected < 0;
+    groups.forEach((group, i) => {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'storage-card secondary';
+      button.dataset.storageIndex = i; button.setAttribute('aria-pressed', String(i === storedSelected));
+      button.setAttribute('aria-label', 'Sélectionner l’élément entreposé ' + (i + 1));
+      button.innerHTML = subIcon;
+      const text = document.createElement('span'), name = document.createElement('strong'), detail = document.createElement('small');
+      name.textContent = 'Réserve ' + (i + 1); detail.textContent = (group.length > 1 ? 'Array · ' : '') + group.length + (group.length > 1 ? ' subs' : ' sub');
+      const first = group[0];
+      button.title = formatLength(first.w, 'box-w') + ' × ' + formatLength(first.d, 'box-d') + ' × ' + formatLength(first.h, 'box-h');
+      text.append(name, detail); button.append(text);
+      button.addEventListener('click', () => {
+        if (!commit()) return;
+        storedSelected = i; sceneSelected = false; lockChoices = false; drag = null; pendingSubClick = null;
+        fill(); draw(); $('storage-list').querySelector('[data-storage-index="' + i + '"]').focus({ preventScroll: true });
+      });
+      $('storage-list').appendChild(button);
     });
   }
   function fill() {
@@ -771,7 +797,7 @@
     updatePlacement();
     $('selection-status').textContent = sceneSelected
       ? 'S' + (selected + 1) + (state.boxes[selected].arrayId ? ' · Array A' + state.boxes[selected].arrayId + ' (' + Assemblies.members(state.boxes, selected).length + ' subs)' : '') + (Assemblies.locked(state.boxes, selected) ? ' · verrouillé en place' : ' · déplaçable') + ' · hauteur du fond : ' + formatLength(state.boxes[selected].z, 'box-z') + ' · rotation : ' + state.boxes[selected].angle + '°'
-      : 'Aucun sub sélectionné. Cliquez sur un sub pour le déplacer, le verrouiller ou régler sa hauteur.';
+      : storedSelected >= 0 ? 'Élément entreposé sélectionné.' : 'Aucun sub sélectionné. Cliquez sur un sub pour le déplacer, le verrouiller ou régler sa hauteur.';
   }
   function pointer(event) {
     const rect = canvas.getBoundingClientRect();
@@ -1105,6 +1131,33 @@
     editSnapshot = null; $('sub-dialog').close(); fill(); schedule();
   }
   $('remove').addEventListener('click', () => removeSelected());
+  $('store-sub').addEventListener('click', () => {
+    if (!sceneSelected || !state.boxes[selected] || Assemblies.locked(state.boxes, selected) || !commit()) return;
+    try {
+      const next = clone(state), indices = Assemblies.members(next.boxes, selected);
+      if (!next.storage) next.storage = [];
+      next.storage.push(indices.map(i => next.boxes[i]));
+      next.boxes = next.boxes.filter((_, i) => !indices.includes(i));
+      Acoustics.validate(next, formatLength); state = next;
+      selected = Math.max(0, Math.min(selected, state.boxes.length - 1)); emitterSelected = 0;
+      storedSelected = state.storage.length - 1; sceneSelected = false;
+      drag = null; pendingSubClick = null; lockChoices = false; spacingArray = null;
+      showError(''); fill(); schedule();
+    } catch (error) { showError(error.message); }
+  });
+  $('restore-sub').addEventListener('click', () => {
+    if (storedSelected < 0 || !state.storage || !state.storage[storedSelected] || !commit()) return;
+    try {
+      const next = clone(state), first = next.boxes.length;
+      next.boxes = Assemblies.restore(next.boxes, next.storage[storedSelected], next.room);
+      next.storage.splice(storedSelected, 1);
+      if (!next.storage.length) delete next.storage;
+      Acoustics.validate(next, formatLength); state = next;
+      selected = first; storedSelected = -1; emitterSelected = 0; sceneSelected = true;
+      drag = null; pendingSubClick = null; lockChoices = false; spacingArray = null;
+      showError(''); fill(); schedule();
+    } catch (error) { showError(error.message); }
+  });
   for (const [id, action] of [['duplicate-sub', 'duplicate'], ['attach-array', 'attach'], ['detach-array', 'detach']]) $(id).addEventListener('click', () => {
     if (!sceneSelected || !commit()) return;
     try {
@@ -1125,7 +1178,7 @@
     if (!file) return;
     try {
       const next = readProject(await file.text());
-      state = next; selected = 0; sceneSelected = next.boxes.length > 0; emitterSelected = 0;
+      state = next; selected = 0; storedSelected = -1; sceneSelected = next.boxes.length > 0; emitterSelected = 0;
       drag = null; pendingSubClick = null; lockChoices = false; spacingArray = null; showRoomAdjustment(''); showError(''); fill(); schedule();
     } catch (error) { showError('Impossible d’ouvrir le projet : ' + error.message); }
     event.target.value = '';

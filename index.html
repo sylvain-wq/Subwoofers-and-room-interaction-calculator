@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=movable-slices-v1">
+  <link rel="stylesheet" href="css/style.css?v=sub-storage-v1">
 </head>
 <body>
   <header class="header">
@@ -204,6 +204,7 @@
               <button type="button" id="attach-array" class="secondary">Attacher en array</button>
               <button type="button" id="rotate-array" class="secondary" hidden>Tourner l’array de 90°</button>
               <button type="button" id="detach-array" class="secondary">Détacher ce sub</button>
+              <button type="button" id="store-sub" class="secondary">Envoyer en entreposage</button>
             </div>
             <small>Hauteur et rotation s'appliquent au sub ou à son array. Les murs et le toit limitent les mouvements.</small>
           </div>
@@ -217,6 +218,13 @@
               <span class="heatmap-scale-tick" style="--position:4">−30</span>
             </div>
           </div>
+          <section class="sub-storage" aria-labelledby="storage-title">
+            <h3 id="storage-title">Entreposage</h3>
+            <small>Un array est entreposé et ramené au complet.</small>
+            <p id="storage-empty">Aucun sub entreposé.</p>
+            <div id="storage-list" aria-label="Subs entreposés"></div>
+            <button type="button" id="restore-sub" class="secondary" disabled>Envoyer dans la pièce</button>
+          </section>
         </div>
         <div id="sub-height-control" class="sub-height-control" hidden>
           <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
@@ -389,16 +397,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=movable-slices-v1"></script>
+  <script src="js/i18n.js?v=sub-storage-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=movable-slices-v1"></script>
-  <script src="js/assemblies.js?v=16-subwoofers-v1"></script>
+  <script src="js/assemblies.js?v=sub-storage-v1"></script>
   <script src="js/response.js"></script>
   <script src="js/numerical-acoustics.js?v=movable-slices-v1"></script>
-  <script src="js/acoustics.js?v=movable-slices-v1"></script>
+  <script src="js/acoustics.js?v=sub-storage-v1"></script>
   <script src="js/editors.js?v=room-plan-orientation-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=movable-slices-v1"></script>
+  <script src="js/app.js?v=sub-storage-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>
