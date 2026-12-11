@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="750" viewBox="0 0 1000 750">
+<rect width="1000" height="750" fill="#111715"/>
+<g font-family="Arial,sans-serif" fill="#edf2e8">
+<text x="36" y="46" font-size="26" font-weight="bold">Edge vs Chrome · calcul acoustique</text>
+<text x="36" y="74" font-size="15" fill="#b5c3b4">Même pièce et même sub · temps plus court = mieux</text>
+<text x="36" y="115" font-size="19" font-weight="bold">Aperçu · 12 fréquences</text>
+<text x="36" y="137" font-size="13" fill="#b5c3b4">Cache froid · médiane de 4 essais</text>
+<line x1="245.0" y1="153" x2="245.0" y2="340" stroke="#394640"/>
+<text x="245.0" y="361" text-anchor="middle" font-size="12" fill="#b5c3b4">0.0 s</text>
+<line x1="396.2" y1="153" x2="396.2" y2="340" stroke="#394640"/>
+<text x="396.2" y="361" text-anchor="middle" font-size="12" fill="#b5c3b4">0.7 s</text>
+<line x1="547.5" y1="153" x2="547.5" y2="340" stroke="#394640"/>
+<text x="547.5" y="361" text-anchor="middle" font-size="12" fill="#b5c3b4">1.4 s</text>
+<line x1="698.8" y1="153" x2="698.8" y2="340" stroke="#394640"/>
+<text x="698.8" y="361" text-anchor="middle" font-size="12" fill="#b5c3b4">2.1 s</text>
+<line x1="850.0" y1="153" x2="850.0" y2="340" stroke="#394640"/>
+<text x="850.0" y="361" text-anchor="middle" font-size="12" fill="#b5c3b4">2.7 s</text>
+<text x="36" y="177" font-size="15">Edge · Normal</text>
+<rect x="245" y="158" width="517.5" height="28" rx="4" fill="#679ec1"/>
+<line x1="755.0" x2="767.1" y1="172" y2="172" stroke="#fff" stroke-width="2"/>
+<line x1="755.0" x2="755.0" y1="167" y2="177" stroke="#fff" stroke-width="2"/>
+<line x1="767.1" x2="767.1" y1="167" y2="177" stroke="#fff" stroke-width="2"/>
+<text x="776.1" y="177" font-size="15" font-weight="bold">2.35 s</text>
+<text x="36" y="222" font-size="15">Edge · Parallèle</text>
+<rect x="245" y="203" width="333.4" height="28" rx="4" fill="#a9cf46"/>
+<line x1="577.3" x2="581.9" y1="217" y2="217" stroke="#fff" stroke-width="2"/>
+<line x1="577.3" x2="577.3" y1="212" y2="222" stroke="#fff" stroke-width="2"/>
+<line x1="581.9" x2="581.9" y1="212" y2="222" stroke="#fff" stroke-width="2"/>
+<text x="590.9" y="222" font-size="15" font-weight="bold">1.51 s · −35.6 %</text>
+<text x="36" y="267" font-size="15">Chrome · Normal</text>
+<rect x="245" y="248" width="515.7" height="28" rx="4" fill="#679ec1"/>
+<line x1="753.0" x2="771.1" y1="262" y2="262" stroke="#fff" stroke-width="2"/>
+<line x1="753.0" x2="753.0" y1="257" y2="267" stroke="#fff" stroke-width="2"/>
+<line x1="771.1" x2="771.1" y1="257" y2="267" stroke="#fff" stroke-width="2"/>
+<text x="780.1" y="267" font-size="15" font-weight="bold">2.34 s</text>
+<text x="36" y="312" font-size="15">Chrome · Parallèle</text>
+<rect x="245" y="293" width="334.1" height="28" rx="4" fill="#a9cf46"/>
+<line x1="573.8" x2="579.7" y1="307" y2="307" stroke="#fff" stroke-width="2"/>
+<line x1="573.8" x2="573.8" y1="302" y2="312" stroke="#fff" stroke-width="2"/>
+<line x1="579.7" x2="579.7" y1="302" y2="312" stroke="#fff" stroke-width="2"/>
+<text x="588.7" y="312" font-size="15" font-weight="bold">1.52 s · −35.2 %</text>
+<text x="36" y="395" font-size="19" font-weight="bold">Réponse détaillée · 1 Hz · 186 points</text>
+<text x="36" y="417" font-size="13" fill="#b5c3b4">Après l’aperçu · médiane de 3 essais</text>
+<line x1="245.0" y1="433" x2="245.0" y2="620" stroke="#394640"/>
+<text x="245.0" y="641" text-anchor="middle" font-size="12" fill="#b5c3b4">0.0 s</text>
+<line x1="396.2" y1="433" x2="396.2" y2="620" stroke="#394640"/>
+<text x="396.2" y="641" text-anchor="middle" font-size="12" fill="#b5c3b4">18.4 s</text>
+<line x1="547.5" y1="433" x2="547.5" y2="620" stroke="#394640"/>
+<text x="547.5" y="641" text-anchor="middle" font-size="12" fill="#b5c3b4">36.9 s</text>
+<line x1="698.8" y1="433" x2="698.8" y2="620" stroke="#394640"/>
+<text x="698.8" y="641" text-anchor="middle" font-size="12" fill="#b5c3b4">55.3 s</text>
+<line x1="850.0" y1="433" x2="850.0" y2="620" stroke="#394640"/>
+<text x="850.0" y="641" text-anchor="middle" font-size="12" fill="#b5c3b4">73.7 s</text>
+<text x="36" y="457" font-size="15">Edge · Normal</text>
+<rect x="245" y="438" width="496.3" height="28" rx="4" fill="#679ec1"/>
+<line x1="737.4" x2="771.1" y1="452" y2="452" stroke="#fff" stroke-width="2"/>
+<line x1="737.4" x2="737.4" y1="447" y2="457" stroke="#fff" stroke-width="2"/>
+<line x1="771.1" x2="771.1" y1="447" y2="457" stroke="#fff" stroke-width="2"/>
+<text x="780.1" y="457" font-size="15" font-weight="bold">60.46 s</text>
+<text x="36" y="502" font-size="15">Edge · Parallèle</text>
+<rect x="245" y="483" width="201.0" height="28" rx="4" fill="#a9cf46"/>
+<line x1="445.5" x2="450.2" y1="497" y2="497" stroke="#fff" stroke-width="2"/>
+<line x1="445.5" x2="445.5" y1="492" y2="502" stroke="#fff" stroke-width="2"/>
+<line x1="450.2" x2="450.2" y1="492" y2="502" stroke="#fff" stroke-width="2"/>
+<text x="459.2" y="502" font-size="15" font-weight="bold">24.49 s · −59.5 %</text>
+<text x="36" y="547" font-size="15">Chrome · Normal</text>
+<rect x="245" y="528" width="496.6" height="28" rx="4" fill="#679ec1"/>
+<line x1="740.0" x2="743.5" y1="542" y2="542" stroke="#fff" stroke-width="2"/>
+<line x1="740.0" x2="740.0" y1="537" y2="547" stroke="#fff" stroke-width="2"/>
+<line x1="743.5" x2="743.5" y1="537" y2="547" stroke="#fff" stroke-width="2"/>
+<text x="752.5" y="547" font-size="15" font-weight="bold">60.49 s</text>
+<text x="36" y="592" font-size="15">Chrome · Parallèle</text>
+<rect x="245" y="573" width="200.2" height="28" rx="4" fill="#a9cf46"/>
+<line x1="445.1" x2="445.3" y1="587" y2="587" stroke="#fff" stroke-width="2"/>
+<line x1="445.1" x2="445.1" y1="582" y2="592" stroke="#fff" stroke-width="2"/>
+<line x1="445.3" x2="445.3" y1="582" y2="592" stroke="#fff" stroke-width="2"/>
+<text x="454.3" y="592" font-size="15" font-weight="bold">24.39 s · −59.7 %</text>
+<text x="36" y="682" font-size="13" fill="#b5c3b4">Traits blancs : min–max. Échelles distinctes. Pièce 4 × 5 × 2,6 m, 1 sub, Q 20.</text>
+<text x="36" y="702" font-size="13" fill="#b5c3b4">L’aperçu est déjà calculé avant le 1 Hz ; le mode normal réutilise son cache, le parallèle non.</text>
+<text x="36" y="722" font-size="13" fill="#b5c3b4">Navigateurs sans interface, profils isolés · Edge 158.0.4370.61 · Chrome 158.0.8127.108</text>
+</g></svg>

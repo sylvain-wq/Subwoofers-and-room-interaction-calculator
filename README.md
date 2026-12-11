@@ -96,6 +96,21 @@ One **ideal omnidirectional microphone**, initially off, is available in the lef
 - Preview frequency solutions, including those computed in parallel, are reused by the normal final sweep, not calculated twice. One in-memory cache retains converged complex fields for the current room and sources, so moving the microphone or switching it back on reuses those fields and only interpolates at the new capsule position. Changes to room geometry, Q, cabinets, drivers, Sd, response, gain, delay or polarity invalidate the cache. Nothing is written to browser storage for these fields. The cache holds at most 186 frequency fields (approximately 26 MiB at the mesh limit), is replaced for a new configuration, and disappears on refresh. Cancellation or an error never promotes an unfinished preview to a final result.
 - Microphone state and coordinates are saved in JSON. Older projects start with it Off. Empty rooms do not invent a sound field or response curve, but retain microphone settings.
 
+### Example parallel-calculation benchmark
+
+On December 11, 2026, the same 4 × 5 × 2.6 m room, Q 20, one 0.5 m cubical subwoofer and one microphone were measured on Windows with an AMD Ryzen 9 5900X (12 cores, 24 logical processors). The subwoofer was at (1.75, 0.25, 0) m, with a 12-inch front driver and flat response; the microphone was at (2, 2, 1.2) m. Edge 158.0.4370.61 and Chrome 158.0.8127.108 ran without a visible interface, with isolated profiles and up to four workers. These timings are examples, not guarantees for other scenes, computers or browsers.
+
+| Calculation | Browser | Normal | Parallel | Time saved |
+|---|---|---:|---:|---:|
+| 12-point preview | Edge | 2.35 s | 1.51 s | 35.6% |
+| 12-point preview | Chrome | 2.34 s | 1.52 s | 35.2% |
+| Full response, 1 Hz | Edge | 60.46 s | 24.49 s | 59.5% |
+| Full response, 1 Hz | Chrome | 60.49 s | 24.39 s | 59.7% |
+
+![Preview and 1 Hz response benchmark in Edge and Chrome](docs/parallel-calculation-benchmark.svg)
+
+The preview times are medians of four cold-cache runs per mode, after one warm-up run of each mode. The 1 Hz sweep times are medians of three runs per mode, measured after the preview finished, as in the application. The normal sweep reused the 12 preview fields; the parallel sweep did not. The timer covered the response calculation, not drawing the chart or calculating the room map. The maximum difference between the 186-point curves was about 0.000005 dB across these runs. White marks in the chart show the minimum and maximum times; the two charts use different time scales.
+
 ## Duplication and arrays
 
 Select an enclosure, then **Duplicate subwoofer**. The copy retains dimensions, drivers, and the complete response without sharing mutable data. It is unlocked and does not automatically join the original array. A free floor position is searched along local enclosure axes. Failure is reported explicitly. A room can contain up to sixteen active subwoofers, independently of storage; complex layouts can still exceed the browser's mesh budget or take longer to calculate.
