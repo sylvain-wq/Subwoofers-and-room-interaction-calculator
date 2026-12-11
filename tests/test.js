@@ -1813,6 +1813,37 @@
         await read;
         await Promise.resolve();
       };
+      await testAsync('gain global : réglage indépendant près de la réponse et conservation', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), box = rigidScene().boxes[0];
+        configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
+        configured.boxes = [{ ...JSON.parse(JSON.stringify(box)), x: .3, y: .3 },
+          { ...JSON.parse(JSON.stringify(box)), x: 2, y: 2 }];
+        configured.microphone.enabled = false;
+        try {
+          await upload(JSON.stringify(configured));
+          el('sub-list').children[0].querySelector('[data-edit-sub]').click();
+          assert(el('response-summary').compareDocumentPosition(el('driver-gain')) & win.Node.DOCUMENT_POSITION_FOLLOWING,
+            'réglage de gain avant la zone de réponse');
+          input('driver-gain', -18); el('sub-apply').click();
+          el('sub-list').children[1].querySelector('[data-edit-sub]').click();
+          input('driver-gain', 18); el('sub-apply').click();
+          const saved = await savedProject();
+          assert(saved.boxes[0].driver.gain === -18 && saved.boxes[1].driver.gain === 18,
+            'gains des deux subs incorrects ou partagés');
+          const low = Acoustics.response(saved.boxes[0].driver, 50), high = Acoustics.response(saved.boxes[1].driver, 50);
+          assert(near(20 * Math.log10(Math.hypot(...high) / Math.hypot(...low)), 36, 1e-10), 'gain non appliqué au calcul');
+          await upload(JSON.stringify(saved));
+          el('sub-list').children[0].querySelector('[data-edit-sub]').click();
+          assert(Number(el('driver-gain').value) === -18, 'gain perdu à la réouverture');
+          input('driver-gain', 0); el('sub-cancel').click();
+          assert((await savedProject()).boxes[0].driver.gain === -18, 'annulation du gain ignorée');
+          win.I18n.setLanguage('en');
+          assert(el('driver-gain').parentElement.textContent.trim() === 'Subwoofer overall gain (dB)', 'étiquette anglaise absente');
+        } finally {
+          if (el('sub-dialog').open) el('sub-cancel').click();
+          win.I18n.setLanguage('fr'); await upload(JSON.stringify(backup));
+        }
+      });
       await testAsync('projet : nom, fichier JSON, import et sauvegarde locale', async () => {
         const backup = await savedProject(), originalCreateURL = win.URL.createObjectURL, originalClick = win.HTMLAnchorElement.prototype.click;
         const filename = () => {

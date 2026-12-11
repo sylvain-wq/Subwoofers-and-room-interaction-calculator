@@ -141,12 +141,13 @@
           <canvas id="response-preview" width="320" height="130" role="img" aria-label="Aperçu de la réponse du sub : base et PEQ actifs, hors gain global"></canvas>
         </div>
         <small id="response-summary"></small>
+        <label>Gain global du sub (dB)<input id="driver-gain" type="number" min="-40" max="20" step="0.5"></label>
+        <small>Gain indépendant pour ce sub : −18 à +18 dB et au-delà, de −40 à +20 dB. L’aperçu de la réponse exclut ce gain.</small>
         <div class="fields two">
           <label>Fréquence Fc (Hz)<input id="driver-fc" type="number" min="10" max="150" step="1"></label>
           <label>Facteur Qtc<input id="driver-q" type="number" min="0.3" max="2" step="0.05"></label>
           <label>Centre horizontal sur face<input id="driver-x" type="number" min="0" step="0.01"></label>
           <label>Centre vertical sur face<input id="driver-z" type="number" min="0" step="0.01"></label>
-          <label>Niveau relatif (dB)<input id="driver-gain" type="number" min="-40" max="20" step="0.5"></label>
           <label>Retard (ms)<input id="driver-delay" type="number" min="0" max="100" step="0.1"></label>
         </div>
         <label class="check"><input id="driver-invert" type="checkbox"> Inverser la polarité</label>
@@ -398,7 +399,7 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=project-name-v1"></script>
+  <script src="js/i18n.js?v=sub-gain-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=movable-slices-v1"></script>
   <script src="js/assemblies.js?v=sub-storage-v1"></script>
