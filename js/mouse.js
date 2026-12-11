@@ -122,7 +122,7 @@
     ["La meilleure amélioration de mon système ? J'ai arrêté de lire les forums pendant le refrain.", "My best system upgrade? I stopped reading forums during the chorus."],
     ["Si le plaisir d'écoute suivait toujours le prix, mon frigo serait une salle de concert hors de prix.", "If listening pleasure always followed the price, my fridge would be a very expensive concert hall."]
   ];
-  const host = document.getElementById('audio-mouse'), actor = document.getElementById('mouse-actor');
+  const host = document.getElementById('audio-mouse'), actor = document.getElementById('mouse-actor'), track = document.getElementById('mouse-track');
   const button = document.getElementById('mouse-button'), bubble = document.getElementById('mouse-joke');
   let timer = null, order = [], current = null, last = -1, returnFocus = null;
   const historyKey = 'subwoofer-room.mouse.v1', storageStatus = document.getElementById('mouse-storage-status');
@@ -183,25 +183,62 @@
     if (available()) arm(appear, 45000 + Math.random() * 45000);
   }
   function positionBubble() {
-    const r = actor.getBoundingClientRect(), width = Math.min(340, innerWidth - 32);
-    const left = Math.max(16, Math.min(innerWidth - width - 16, r.left + r.width / 2 - width / 2));
+    const r = actor.getBoundingClientRect(), margin = 8, width = Math.min(340, Math.max(1, innerWidth - margin * 2));
+    const left = Math.max(margin, Math.min(innerWidth - width - margin, r.left + r.width / 2 - width / 2));
     bubble.style.width = width + 'px'; bubble.style.left = left - r.left + 'px';
     bubble.style.setProperty('--tail-x', r.left + r.width / 2 - left + 'px');
+    bubble.style.maxHeight = Math.max(1, innerHeight - margin * 2) + 'px';
+    bubble.style.overflowY = bubble.scrollHeight > innerHeight - margin * 2 ? 'auto' : 'visible';
+    const height = bubble.getBoundingClientRect().height;
+    const above = r.top - height - 15 >= margin;
+    const top = above ? r.top - height - 15 : Math.min(innerHeight - margin - height, r.bottom + 15);
+    bubble.style.top = Math.max(margin, top) - r.top + 'px';
+    bubble.dataset.side = above ? 'above' : 'below';
+  }
+  const mouseWidth = 24, mouseHeight = 56 / 3, margin = 4;
+  const overlaps = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  function findHideout() {
+    const exclusions = Array.from(document.querySelectorAll('.canvas-wrap, .mic-response canvas'), el => el.getBoundingClientRect());
+    const choices = [];
+    document.querySelectorAll('.scene-card, .unit-toggle, .ambient-box, .sub-height-control, .viewer-tools button, .configurator button, .header-tools button').forEach(element => {
+      const rect = element.getBoundingClientRect();
+      const minY = Math.max(margin, rect.top + 2), maxY = Math.min(innerHeight - margin - mouseHeight, rect.bottom - mouseHeight - 2);
+      if (rect.width < mouseWidth + 4 || maxY < minY) return;
+      const y = minY + Math.random() * (maxY - minY);
+      for (const right of [true, false]) {
+        const edge = right ? rect.left : rect.right;
+        const available = right ? edge - mouseWidth - margin : innerWidth - margin - mouseWidth - edge;
+        if (available < 16) continue;
+        const distance = 16 + Math.random() * (Math.min(64, available) - 16);
+        const x = right ? edge - mouseWidth - distance : edge + distance;
+        const endX = right ? edge + 1 : edge - mouseWidth - 1;
+        if (endX < margin || endX + mouseWidth > innerWidth - margin) continue;
+        const route = { left: Math.min(x, endX), right: Math.max(x, endX) + mouseWidth, top: y, bottom: y + mouseHeight };
+        if (exclusions.some(exclusion => overlaps(route, exclusion))) continue;
+        const points = [[endX + 2, y + 2], [endX + mouseWidth - 2, y + 2], [endX + 2, y + mouseHeight - 2], [endX + mouseWidth - 2, y + mouseHeight - 2]];
+        if (!points.every(([px, py]) => element.contains(document.elementFromPoint(px, py)))) continue;
+        choices.push({ x, y, edge, endX, right });
+      }
+    });
+    return choices.length ? choices[Math.floor(Math.random() * choices.length)] : null;
   }
   function leave() {
     if (host.hidden || host.dataset.phase === 'fleeing') return;
     bubble.hidden = true; button.setAttribute('aria-disabled', 'true');
     restoreFocus();
-    const r = actor.getBoundingClientRect(), right = Math.random() >= .5;
-    actor.style.setProperty('--escape-x', (right ? innerWidth - r.left + r.width : -r.right) + 'px');
-    actor.style.setProperty('--facing', right ? 1 : -1);
     host.dataset.phase = 'fleeing';
     arm(schedule, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 650);
   }
   function appear() {
     if (!available()) { schedule(); return; }
-    actor.style.left = 16 + Math.random() * Math.max(0, innerWidth - 56) + 'px';
-    actor.style.setProperty('--facing', parseFloat(actor.style.left) < innerWidth / 2 ? 1 : -1);
+    const spot = findHideout();
+    if (!spot) { schedule(); return; }
+    actor.style.left = spot.x + 'px'; actor.style.top = spot.y + 'px';
+    actor.style.setProperty('--facing', spot.right ? 1 : -1);
+    track.style.left = (spot.right ? 0 : spot.edge - spot.x) + 'px';
+    track.style.width = (spot.right ? spot.edge - spot.x : spot.x + mouseWidth - spot.edge) + 'px';
+    button.style.left = (spot.right ? 0 : spot.x - spot.edge) + 'px';
+    button.style.setProperty('--escape-x', spot.endX - spot.x + 'px');
     host.dataset.phase = 'peeking'; host.hidden = false;
     button.tabIndex = 0; button.setAttribute('aria-disabled', 'false');
     arm(leave, 3000 + Math.random() * 2000);
@@ -241,11 +278,7 @@
     else if (host.dataset.phase === 'waiting' && timer === null) schedule();
   });
   document.querySelectorAll('dialog').forEach(dialog => dialogs.observe(dialog, { attributes: true, attributeFilter: ['open'] }));
-  window.addEventListener('resize', () => {
-    if (host.hidden) return;
-    if (host.dataset.phase === 'fleeing') { schedule(); return; }
-    actor.style.left = Math.max(16, Math.min(innerWidth - 40, parseFloat(actor.style.left))) + 'px';
-    if (!bubble.hidden) positionBubble();
-  });
+  window.addEventListener('resize', () => { if (!host.hidden) schedule(); });
+  window.addEventListener('scroll', event => { if (!host.hidden && event.target !== bubble) schedule(); }, true);
   restoreHistory(); translate(); schedule();
 })();

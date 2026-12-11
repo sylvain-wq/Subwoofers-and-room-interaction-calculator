@@ -2152,6 +2152,16 @@
         w.matchMedia = () => ({ matches: false });
         w.setTimeout = (callback, delay) => { const key = ++id; timers.set(key, { callback, at: now + delay }); return key; };
         w.clearTimeout = key => timers.delete(key);
+        const configurator = d.createElement('aside'); configurator.className = 'configurator';
+        for (const [left, top, width, height] of [[100, 40, 100, 60], [280, 220, 90, 60]]) {
+          const box = d.createElement('div'); box.className = 'scene-card';
+          Object.assign(box.style, { position: 'fixed', left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px', margin: '0' });
+          configurator.appendChild(box);
+        }
+        d.body.appendChild(configurator);
+        const viewer = d.createElement('div'); viewer.className = 'canvas-wrap';
+        Object.assign(viewer.style, { position: 'fixed', left: '160px', top: '125px', width: '200px', height: '80px' });
+        d.body.appendChild(viewer);
         d.body.appendChild(el('audio-mouse').cloneNode(true));
         const storageStatus = d.createElement('small'); storageStatus.id = 'mouse-storage-status'; storageStatus.hidden = true; d.body.appendChild(storageStatus);
         const modal = d.createElement('dialog'); d.body.appendChild(modal);
@@ -2169,7 +2179,7 @@
           });
         } catch (error) { fixture.remove(); throw error; }
         return {
-          w, d, modal, host: d.getElementById('audio-mouse'), button: d.getElementById('mouse-button'), bubble: d.getElementById('mouse-joke'),
+          w, d, modal, viewer, configurator, host: d.getElementById('audio-mouse'), button: d.getElementById('mouse-button'), bubble: d.getElementById('mouse-joke'),
           next: () => timers.size ? Math.min(...Array.from(timers.values(), t => t.at)) - now : null,
           random: value => { random = value; },
           visibility: value => { hidden = value; d.dispatchEvent(new w.Event('visibilitychange')); },
@@ -2187,10 +2197,11 @@
           close: () => fixture.remove()
         };
       }
-      await testAsync('souris : apparition de 3 à 5 secondes puis fuite vers chaque bord', async () => {
+      await testAsync('souris : positions variées, fuite derrière les outils sans traverser la vue', async () => {
         const f = await mouseFixture();
         try {
-          for (const random of [0, .999]) {
+          const positions = new Set(), directions = new Set();
+          for (const random of [0, .4, .999]) {
             f.random(random); f.visibility(false);
             assert(f.next() >= 45000 && f.next() <= 90000 && f.host.hidden, 'apparition trop fréquente ou immédiate');
             f.advance(f.next());
@@ -2198,12 +2209,31 @@
             assert(!f.host.hidden && f.host.dataset.phase === 'peeking' && duration >= 3000 && duration <= 5000, 'fenêtre de capture hors de 3–5 secondes');
             const size = f.button.getBoundingClientRect();
             assert(near(size.width, 72 / 3, .02) && near(size.height, 56 / 3, .02), 'taille de la souris différente du tiers demandé');
+            const actor = f.d.getElementById('mouse-actor'), r = actor.getBoundingClientRect(), view = f.viewer.getBoundingClientRect();
+            const escape = Number.parseFloat(f.button.style.getPropertyValue('--escape-x')), end = r.left + escape;
+            const route = { left: Math.min(r.left, end), right: Math.max(r.right, end + r.width), top: r.top, bottom: r.bottom };
+            const target = f.d.elementFromPoint(end + r.width / 2, r.top + r.height / 2);
+            assert(Array.from(f.configurator.querySelectorAll('.scene-card')).some(box => box.contains(target)), 'la souris ne se cache pas derrière une boîte');
+            assert(route.left >= 0 && route.right <= f.w.innerWidth && route.top >= 0 && route.bottom <= f.w.innerHeight, 'trajet hors de l’écran');
+            assert(route.right <= view.left || route.left >= view.right || route.bottom <= view.top || route.top >= view.bottom, 'trajet dans la visualisation');
+            const track = f.d.getElementById('mouse-track').getBoundingClientRect();
+            assert(end + r.width <= track.left || end >= track.right, 'la souris ne disparaît pas derrière la boîte');
+            positions.add(Math.round(r.top)); directions.add(Math.sign(escape));
             f.advance(duration - 1); assert(f.host.dataset.phase === 'peeking', 'souris partie trop tôt');
             f.advance(1);
-            const escape = Number.parseFloat(f.d.getElementById('mouse-actor').style.getPropertyValue('--escape-x'));
-            assert(f.host.dataset.phase === 'fleeing' && f.bubble.hidden && (random < .5 ? escape < 0 : escape > 0), 'fuite vers le mauvais bord');
+            assert(f.host.dataset.phase === 'fleeing' && f.bubble.hidden, 'fuite absente');
             f.advance(f.next()); assert(f.host.hidden && f.host.dataset.phase === 'waiting', 'souris encore visible après la fuite');
           }
+          assert(positions.size > 1 && directions.size === 2, 'positions ou directions insuffisamment variées');
+          f.advance(f.next()); f.button.click();
+          const bubble = f.bubble.getBoundingClientRect();
+          assert(bubble.top >= 0 && bubble.bottom <= f.w.innerHeight && bubble.left >= 0 && bubble.right <= f.w.innerWidth, 'bulle hors de l’écran');
+          f.bubble.dispatchEvent(new f.w.Event('scroll'));
+          assert(!f.host.hidden && f.host.dataset.phase === 'speaking', 'lecture interrompue en faisant défiler la bulle');
+          f.w.dispatchEvent(new f.w.Event('scroll'));
+          assert(f.host.hidden && f.next() >= 45000, 'souris persistante après défilement');
+          f.configurator.hidden = true; f.advance(f.next());
+          assert(f.host.hidden && f.next() >= 45000, 'apparition sans cachette visible');
         } finally { f.close(); }
       });
       await testAsync('souris : 120 blagues bilingues sans répétition et temps de lecture proportionnel', async () => {
