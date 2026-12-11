@@ -195,6 +195,7 @@ dialog::backdrop { background: #000b; }
 }
 @media (max-width: 700px) { .editor-layout { grid-template-columns: 1fr; } }
 @media (max-width: 560px) {
+  #crossover-high .fields, #crossover-low .fields { grid-template-columns: 1fr; }
   .frequency { grid-template-columns: 1fr; gap: 2px; }
   .viewer-heading { align-items: start; }
   .heatmap-scale-ramp { width: calc(100% - 60px); height: 14px; margin: 10px 30px 28px; background: linear-gradient(to right, var(--heat-high), var(--heat-high-mid), var(--heat-mid), var(--heat-low-mid), var(--heat-low)); }

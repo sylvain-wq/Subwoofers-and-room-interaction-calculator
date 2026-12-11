@@ -232,6 +232,49 @@
     d.response.eqEnabled = false;
     assert(near(Acoustics.response(d, 30)[0], 1, 1e-12) && Acoustics.response(d, 30)[1] === 0, 'PEQ désactivé encore appliqué');
   });
+  test('crossovers : coupures, phase, pente 300 et passe-bande indépendant', () => {
+    const d = scene().boxes[0].driver;
+    const high = { frequency: 40, type: 'butterworth', slope: 6 }, low = { frequency: 80, type: 'butterworth', slope: 6 };
+    d.response = { ...SubResponse.flat(), crossover: { mode: 'lowpass', high, low } };
+    const h = frequency => SubResponse.evaluate(d, frequency), db = frequency => 20 * Math.log10(Math.hypot(...h(frequency)));
+    assert(near(db(80), -10 * Math.log10(2), 1e-10) && near(h(80)[0], .5, 1e-12) && near(h(80)[1], -.5, 1e-12),
+      'coupure ou phase Butterworth incorrecte');
+    low.type = 'linkwitz-riley'; low.slope = 12;
+    assert(near(db(80), -20 * Math.log10(2), 1e-10) && near(h(80)[0], 0, 1e-12) && near(h(80)[1], -.5, 1e-12),
+      'coupure ou phase Linkwitz-Riley incorrecte');
+    for (const [type, step, cutoff] of [['butterworth', 6, -10 * Math.log10(2)], ['linkwitz-riley', 12, -20 * Math.log10(2)]]) {
+      for (let slope = step; slope <= 300; slope += step) {
+        low.type = type; low.slope = slope;
+        assert(near(db(80), cutoff, 1e-9) && h(10).every(Number.isFinite) && h(200).every(Number.isFinite),
+          'coupure ou stabilité incorrecte : ' + type + ' ' + slope);
+      }
+    }
+    for (const type of ['butterworth', 'linkwitz-riley']) {
+      low.type = type; low.slope = 300; high.type = type; high.slope = 300;
+      d.response.crossover.mode = 'lowpass';
+      assert(near(db(160), -1000 * Math.log10(2), .01), 'pente passe-bas 300 incorrecte');
+      d.response.crossover.mode = 'highpass';
+      assert(near(db(20), -1000 * Math.log10(2), .01), 'pente passe-haut 300 incorrecte');
+    }
+    high.type = 'butterworth'; high.slope = 12; low.type = 'linkwitz-riley'; low.slope = 24;
+    d.response.crossover.mode = 'bandpass';
+    const band = h(60);
+    d.response.crossover.mode = 'highpass'; const hp = h(60);
+    d.response.crossover.mode = 'lowpass'; const lp = h(60);
+    assert(near(band[0], hp[0] * lp[0] - hp[1] * lp[1], 1e-12)
+      && near(band[1], hp[0] * lp[1] + hp[1] * lp[0], 1e-12), 'passe-bande ou phase non composé');
+    d.response.crossover.mode = 'bandpass'; d.response.eqEnabled = false;
+    assert(near(h(60)[0], band[0], 1e-12) && near(h(60)[1], band[1], 1e-12), 'désactivation PEQ retirant le crossover');
+    assert(SubResponse.evaluate(d, 60, false)[0] === 1, 'courbe de base incluant le crossover');
+    for (const invalid of [
+      { ...d.response.crossover, mode: 'bandpass', high: { ...high, frequency: 100 } },
+      { ...d.response.crossover, low: { ...low, slope: 18 } },
+      { ...d.response.crossover, high: { ...high, frequency: 201 } }
+    ]) {
+      let failed = false; try { SubResponse.validate({ ...d.response, crossover: invalid }); } catch (error) { failed = true; }
+      assert(failed, 'crossover invalide accepté');
+    }
+  });
   test('CSV : entête, colonnes inversées, décimales et tri', () => {
     const expected = [{ frequency: 15, db: -3.5 }, { frequency: 100, db: 0 }];
     for (const text of ['Frequency (Hz),dB\n100,0\n15,-3.5', '\uFEFF"dB";"Fréquence (Hz)"\r\n0;100\r\n-3,5;15\r\n', 'Hz\tdB\n15\t-3.5\n100\t0']) {
@@ -1813,6 +1856,55 @@
         await read;
         await Promise.resolve();
       };
+      await testAsync('crossovers : réglage indépendant, édition et sauvegarde JSON', async () => {
+        const backup = await savedProject();
+        try {
+          el('sub-list').querySelector('[data-edit-sub]').click(); el('edit-response').click();
+          const before = el('response-plot').toDataURL();
+          change('crossover-mode', 'lowpass');
+          assert(el('crossover-high').hidden && !el('crossover-low').hidden, 'passe-bas incorrect');
+          change('crossover-mode', 'highpass');
+          assert(!el('crossover-high').hidden && el('crossover-low').hidden, 'passe-haut incorrect');
+          change('crossover-mode', 'bandpass');
+          assert(!el('crossover-high').hidden && !el('crossover-low').hidden, 'deux extrémités absentes');
+          change('crossover-high-frequency', 35);
+          change('crossover-high-type', 'linkwitz-riley');
+          change('crossover-high-slope', 300);
+          change('crossover-low-frequency', 100);
+          change('crossover-low-slope', 18);
+          assert(el('response-plot').toDataURL() !== before && el('crossover-high-slope').options.length === 25
+            && el('crossover-low-slope').options.length === 50, 'courbe ou pentes indisponibles');
+          change('crossover-high-frequency', 120); el('response-apply').click();
+          assert(el('response-dialog').open && !el('response-error').hidden, 'coupures inversées acceptées');
+          change('crossover-high-frequency', 35); el('response-apply').click(); el('sub-apply').click();
+          const saved = await savedProject(), c = saved.boxes[0].driver.response.crossover;
+          assert(c.mode === 'bandpass' && c.high.type === 'linkwitz-riley' && c.high.slope === 300 && c.high.frequency === 35
+            && c.low.type === 'butterworth' && c.low.slope === 18 && c.low.frequency === 100, 'réglages perdus');
+          win.dispatchEvent(new win.Event('pagehide'));
+          assert(JSON.stringify(JSON.parse(win.localStorage.getItem('subwoofer-room.project.v2')).boxes[0].driver.response.crossover) === JSON.stringify(c),
+            'crossover absent de la sauvegarde locale');
+          await upload(JSON.stringify(saved));
+          el('sub-list').querySelector('[data-edit-sub]').click(); el('edit-response').click();
+          assert(el('crossover-mode').value === 'bandpass' && Number(el('crossover-high-slope').value) === 300,
+            'crossover non restauré');
+          change('crossover-mode', 'off');
+          assert(el('crossover-high').hidden && el('crossover-low').hidden, 'crossover désactivé encore visible');
+          el('response-cancel').click(); el('sub-cancel').click();
+          assert(JSON.stringify((await savedProject()).boxes[0].driver.response.crossover) === JSON.stringify(c),
+            'annulation du crossover ignorée');
+          el('sub-list').querySelector('[data-edit-sub]').click(); el('edit-response').click();
+          win.I18n.setLanguage('en');
+          assert(el('crossover-mode').parentElement.textContent.includes('Crossover type')
+            && el('crossover-high').querySelector('h4').textContent === 'High-pass', 'traduction absente');
+          win.I18n.setLanguage('fr'); el('response-reset').click(); el('response-apply').click(); el('sub-apply').click();
+          assert(!(await savedProject()).boxes[0].driver.response.crossover, 'remise à plat conservant le crossover');
+        } finally {
+          win.I18n.setLanguage('fr');
+          if (el('response-dialog').open) el('response-cancel').click();
+          if (el('sub-dialog').open) el('sub-cancel').click();
+          await upload(JSON.stringify(backup));
+        }
+      });
       await testAsync('gain global : réglage indépendant près de la réponse et conservation', async () => {
         const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), box = rigidScene().boxes[0];
         configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
@@ -2592,6 +2684,37 @@
         const map = await Acoustics.calculate(s), point = await Acoustics.pressure(s, { x: 3.6, y: 3.6, z: 1.2 });
         assert(map.values.some(Number.isFinite) && map.residual <= 1e-7 && Number.isFinite(point.re) && Number.isFinite(point.im)
           && Math.hypot(point.re, point.im) > 0, 'carte ou mesure à 16 caissons invalide');
+      });
+      await testAsync('acoustique numérique : phase et niveau du crossover au micro', async () => {
+        const s = rigidScene(), point = { x: .6, y: .8, z: 1.2 };
+        s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
+        s.boxes[0].x = .2; s.boxes[0].y = .2; s.frequency = 50;
+        const baseline = await Acoustics.pressure(s, point);
+        s.boxes[0].driver.response.crossover = { mode: 'lowpass',
+          high: { frequency: 25, type: 'butterworth', slope: 12 },
+          low: { frequency: 40, type: 'linkwitz-riley', slope: 24 } };
+        const filtered = await Acoustics.pressure(s, point), expected = SubResponse.evaluate(s.boxes[0].driver, 50);
+        const norm = baseline.re ** 2 + baseline.im ** 2;
+        const actual = [(filtered.re * baseline.re + filtered.im * baseline.im) / norm,
+          (filtered.im * baseline.re - filtered.re * baseline.im) / norm];
+        assert(Number.isFinite(actual[0]) && Number.isFinite(actual[1])
+          && near(actual[0], expected[0], 1e-4) && near(actual[1], expected[1], 1e-4),
+        'crossover absent ou phase incorrecte dans le solveur réel');
+        s.frequency = 200; delete s.boxes[0].driver.response.crossover;
+        const unfiltered = await Acoustics.pressure(s, point);
+        s.boxes[0].driver.response.crossover = { mode: 'lowpass',
+          high: { frequency: 10, type: 'butterworth', slope: 6 },
+          low: { frequency: 10, type: 'butterworth', slope: 300 } };
+        const quiet = await Acoustics.pressure(s, point), filter = SubResponse.evaluate(s.boxes[0].driver, 200);
+        const scale = filter[0] ** 2 + filter[1] ** 2;
+        const restored = [(quiet.re * filter[0] + quiet.im * filter[1]) / scale,
+          (quiet.im * filter[0] - quiet.re * filter[1]) / scale];
+        const error = Math.hypot(restored[0] - unfiltered.re, restored[1] - unfiltered.im) / Math.hypot(unfiltered.re, unfiltered.im);
+        const map = await Acoustics.calculate(s);
+        assert(error < 1e-4 && map.values.some(Number.isFinite), 'signal très atténué perdu ou mal normalisé');
+        let preview = [];
+        await Acoustics.measureResponse(s, point, () => false, () => {}, curve => { preview = curve; }, { previewOnly: true });
+        assert(preview.length === 12 && preview.every(p => Number.isFinite(p.db)), 'aperçu interrompu par une forte atténuation');
       });
       await testAsync('acoustique numérique : les subs entreposés ne rayonnent pas', async () => {
         const s = rigidScene(), box = JSON.parse(JSON.stringify(s.boxes[0]));

@@ -7,6 +7,17 @@
   let driver, apply, pointIndex = 0, filterIndex = 0, gesture = null, limit = 12, session = 0;
   const y = db => 165 - db / limit * 135;
   const layer = () => document.querySelector('input[name="response-layer"]:checked').value;
+  const defaultCrossover = () => ({ mode: 'off', high: { frequency: 30, type: 'butterworth', slope: 24 },
+    low: { frequency: 80, type: 'butterworth', slope: 24 } });
+  function slopeOptions(side, type, value) {
+    const select = $('crossover-' + side + '-slope'), step = type === 'butterworth' ? 6 : 12;
+    select.replaceChildren();
+    for (let slope = step; slope <= 300; slope += step) {
+      const option = document.createElement('option'); option.value = slope; option.textContent = slope + ' dB/oct';
+      select.appendChild(option);
+    }
+    select.value = Math.min(300, Math.ceil(value / step) * step);
+  }
   function error(message) { $('response-error').textContent = message; $('response-error').hidden = !message; }
   function pointOptions() {
     $('response-point').replaceChildren();
@@ -25,6 +36,15 @@
   function fill() {
     const r = driver.response;
     $('response-mode').value = r.mode; $('response-eq').checked = r.eqEnabled;
+    const crossover = r.crossover || defaultCrossover();
+    $('crossover-mode').value = crossover.mode;
+    for (const side of ['high', 'low']) {
+      const edge = crossover[side];
+      $('crossover-' + side).hidden = crossover.mode === 'off' || crossover.mode === (side === 'high' ? 'lowpass' : 'highpass');
+      $('crossover-' + side + '-frequency').value = edge.frequency;
+      $('crossover-' + side + '-type').value = edge.type;
+      slopeOptions(side, edge.type, edge.slope);
+    }
     pointOptions();
     $('response-filters').replaceChildren();
     r.filters.forEach((filter, i) => {
@@ -60,6 +80,15 @@
     try {
       const next = clone(driver.response);
       next.mode = $('response-mode').value; next.eqEnabled = $('response-eq').checked;
+      const mode = $('crossover-mode').value;
+      if (mode !== 'off' || next.crossover) {
+        next.crossover = { mode };
+        for (const side of ['high', 'low']) next.crossover[side] = {
+          frequency: $('crossover-' + side + '-frequency').valueAsNumber,
+          type: $('crossover-' + side + '-type').value,
+          slope: Number($('crossover-' + side + '-slope').value)
+        };
+      }
       if (driver.response.mode === 'curve' && next.points[pointIndex]) {
         next.points[pointIndex].frequency = $('response-frequency').valueAsNumber;
         next.points[pointIndex].db = $('response-db').valueAsNumber;
@@ -123,6 +152,13 @@
   for (const id of ['response-mode', 'response-eq', 'response-frequency', 'response-db']) $(id).addEventListener('change', () => {
     if (read()) { fill(); draw(); }
   });
+  for (const side of ['high', 'low']) $('crossover-' + side + '-type').addEventListener('change', () => {
+    const type = $('crossover-' + side + '-type').value, slope = Number($('crossover-' + side + '-slope').value);
+    slopeOptions(side, type, slope);
+    if (read()) { fill(); draw(); }
+  });
+  for (const id of ['crossover-mode', 'crossover-high-frequency', 'crossover-low-frequency', 'crossover-high-slope', 'crossover-low-slope'])
+    $(id).addEventListener('change', () => { if (read()) { fill(); draw(); } });
   $('response-point').addEventListener('change', () => {
     const next = Number($('response-point').value);
     if (!read()) { $('response-point').value = pointIndex; return; }

@@ -134,7 +134,7 @@
         const p = await numerical(frequency, point, cancelled);
         coarse.push({ frequency, power: p.re * p.re + p.im * p.im });
         const peak = Math.max(...coarse.map(p => p.power));
-        preview(peak >= 1e-30 ? coarse.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / peak, 1e-12)) })) : [], coarse.length, previewFrequencies.length);
+        preview(peak > 0 ? coarse.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / peak, 1e-12)) })) : [], coarse.length, previewFrequencies.length);
         await new Promise(resolve => setTimeout(resolve, 0));
       }
       if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
@@ -154,7 +154,7 @@
     }
     if (cancelled()) throw new DOMException('Mesure remplacée.', 'AbortError');
     const maximum = Math.max(...samples.map(p => p.power));
-    if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul au microphone : vérifiez les niveaux et les polarités des subs.');
+    if (!Number.isFinite(maximum) || maximum <= 0) throw new Error('Champ nul au microphone : vérifiez les niveaux et les polarités des subs.');
     return samples.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / maximum, 1e-12)) }));
   }
   root.Acoustics = { frequencyRange, previewFrequencies, validate, response, calculate, calculateVolume, calculateVertical, pressure, measureResponse };

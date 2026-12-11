@@ -326,9 +326,11 @@
     $('room-shape').value = state.room.shape; $('room-roof').value = state.room.roof;
     updateShapeControls();
     const response = box ? box.driver.response : null;
-    const customized = response && (response.mode === 'curve' || response.filters.length > 0);
+    const customized = response && (response.mode === 'curve' || response.filters.length > 0
+      || (response.crossover && response.crossover.mode !== 'off'));
     $('driver-preset').value = !box ? '' : customized ? 'Courbe personnalisée' : !response || response.mode === 'sealed' ? 'Caisson clos (Fc / Qtc)' : 'Base plate (0 dB)';
-    $('response-summary').textContent = !box ? '' : response ? response.points.length + ' point(s) · ' + response.filters.length + ' filtre(s) PEQ' + (response.eqEnabled ? '' : ' (désactivés)') : 'Ancien projet : réponse scellée conservée.';
+    $('response-summary').textContent = !box ? '' : response ? response.points.length + ' point(s) · ' + response.filters.length + ' filtre(s) PEQ' + (response.eqEnabled ? '' : ' (désactivés)')
+      + (response.crossover && response.crossover.mode !== 'off' ? ' · crossover actif' : '') : 'Ancien projet : réponse scellée conservée.';
     for (const id of ['remove', 'draw-box', 'edit-response']) $(id).disabled = !box;
     $('remove').hidden = !!storedEditing;
     $('stored-array-help').hidden = !storedEditing || state.storage[storedEditing.group].length < 2;

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=stored-edit-v1">
+  <link rel="stylesheet" href="css/style.css?v=crossover-v1">
 </head>
 <body>
   <header class="header">
@@ -150,7 +150,7 @@
         <label>Réponse<input id="driver-preset" type="text" value="Base plate (0 dB)" disabled></label>
         <div class="response-overview">
           <button type="button" id="edit-response">Éditer la courbe de réponse / importer CSV</button>
-          <canvas id="response-preview" width="320" height="130" role="img" aria-label="Aperçu de la réponse du sub : base et PEQ actifs, hors gain global"></canvas>
+          <canvas id="response-preview" width="320" height="130" role="img" aria-label="Aperçu de la réponse du sub : base, PEQ et crossover actifs, hors gain global"></canvas>
         </div>
         <small id="response-summary"></small>
         <div class="fields two">
@@ -360,7 +360,7 @@
       <label class="check"><input id="response-eq" type="checkbox" checked> Activer les filtres PEQ</label>
     </div>
     <canvas id="response-plot" width="900" height="360" aria-label="Courbe de réponse : glisser les points ou les filtres pour modifier fréquence et niveau"></canvas>
-    <p class="canvas-help">10–200 Hz, axe logarithmique. Gris : base ; blanc : base + PEQ, hors gain global. La simulation utilise 15–200 Hz. Cliquez un repère puis glissez-le ; les valeurs exactes restent éditables ci-dessous.</p>
+    <p class="canvas-help">10–200 Hz, axe logarithmique. Gris : base ; blanc : base + PEQ + crossover, hors gain global. La simulation utilise 15–200 Hz. Cliquez un repère puis glissez-le ; les valeurs exactes restent éditables ci-dessous.</p>
     <fieldset class="placement-tools">
       <legend>Repères à déplacer sur le graphique</legend>
       <label><input type="radio" name="response-layer" value="points" checked> Points de la courbe</label>
@@ -369,7 +369,7 @@
     <div class="buttons">
       <button type="button" id="response-import" class="secondary">Importer CSV</button>
       <input id="response-file" type="file" accept=".csv,text/csv,text/plain" hidden>
-      <button type="button" id="response-reset" class="secondary">Remettre à plat (courbe + PEQ)</button>
+      <button type="button" id="response-reset" class="secondary">Remettre à plat (courbe + PEQ + crossover)</button>
     </div>
     <small>CSV avec entête et deux colonnes : « Fréquence (Hz) » et « dB » (ordre libre). Virgule, point-virgule ou tabulation ; virgule décimale acceptée avec point-virgule. Importer remplace la base mais conserve les PEQ. Les dB sont utilisés tels quels, sans normalisation.</small>
     <h3>Points de la courbe de base</h3>
@@ -382,7 +382,26 @@
     <h3>Égaliseur paramétrique — filtres en cloche (PK)</h3>
     <div class="response-table-wrap"><table class="response-table"><thead><tr><th>Filtre</th><th>Fréq. (Hz)</th><th>Gain (dB)</th><th>Q</th><th></th></tr></thead><tbody id="response-filters"></tbody></table></div>
     <button type="button" id="response-add-filter" class="secondary">+ Filtre PEQ</button>
-    <p class="canvas-help">Courbe importée : amplitude seule, phase supposée nulle. PEQ : filtres analogiques idéalisés, amplitude et phase incluses. Sans mesure de phase, les interférences restent approximatives. Une variation de niveau commune à un seul sub ne change pas sa carte normalisée.</p>
+    <h3>Crossover</h3>
+    <label>Type de crossover<select id="crossover-mode"><option value="off">Désactivé</option><option value="lowpass">Passe-bas</option><option value="highpass">Passe-haut</option><option value="bandpass">Passe-bande</option></select></label>
+    <div id="crossover-high" hidden>
+      <h4>Passe-haut</h4>
+      <div class="fields three">
+        <label>Fréquence de coupure (Hz)<input id="crossover-high-frequency" type="number" min="10" max="200" step="any"></label>
+        <label>Famille<select id="crossover-high-type"><option value="butterworth">Butterworth</option><option value="linkwitz-riley">Linkwitz-Riley</option></select></label>
+        <label>Pente (dB/oct)<select id="crossover-high-slope"></select></label>
+      </div>
+    </div>
+    <div id="crossover-low" hidden>
+      <h4>Passe-bas</h4>
+      <div class="fields three">
+        <label>Fréquence de coupure (Hz)<input id="crossover-low-frequency" type="number" min="10" max="200" step="any"></label>
+        <label>Famille<select id="crossover-low-type"><option value="butterworth">Butterworth</option><option value="linkwitz-riley">Linkwitz-Riley</option></select></label>
+        <label>Pente (dB/oct)<select id="crossover-low-slope"></select></label>
+      </div>
+    </div>
+    <small>Filtres analogiques idéalisés : Butterworth par pas de 6 dB/oct et Linkwitz-Riley par pas de 12 dB/oct, jusqu’à 300 dB/oct. En passe-bande, réglez chaque extrémité séparément.</small>
+    <p class="canvas-help">Courbe importée : amplitude seule, phase supposée nulle. PEQ et crossover : filtres analogiques idéalisés, amplitude et phase incluses. Sans mesure de phase, les interférences restent approximatives. Une variation de niveau commune à un seul sub ne change pas sa carte normalisée.</p>
     <div class="buttons dialog-actions"><button type="button" id="response-apply">Appliquer</button><button type="button" id="response-cancel" class="secondary">Annuler</button></div>
   </dialog>
   <div id="audio-mouse" class="audio-mouse" data-phase="waiting" data-no-translate hidden>
@@ -402,16 +421,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=stored-edit-v1"></script>
+  <script src="js/i18n.js?v=crossover-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=movable-slices-v1"></script>
   <script src="js/assemblies.js?v=sub-storage-v1"></script>
-  <script src="js/response.js"></script>
-  <script src="js/numerical-acoustics.js?v=movable-slices-v1"></script>
-  <script src="js/acoustics.js?v=sub-storage-v1"></script>
+  <script src="js/response.js?v=crossover-v1"></script>
+  <script src="js/numerical-acoustics.js?v=crossover-v1"></script>
+  <script src="js/acoustics.js?v=crossover-v1"></script>
   <script src="js/editors.js?v=stored-edit-v1"></script>
-  <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=stored-edit-v1"></script>
+  <script src="js/response-editor.js?v=crossover-v1"></script>
+  <script src="js/app.js?v=crossover-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

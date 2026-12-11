@@ -26,8 +26,38 @@
       number(f.gain, -24, 24, 'Gain PEQ (dB)');
       number(f.q, .1, 30, 'Q du filtre');
     });
+    if (r.crossover !== undefined) {
+      const c = r.crossover;
+      if (!c || !['off', 'lowpass', 'highpass', 'bandpass'].includes(c.mode))
+        throw new Error('Crossover : type invalide.');
+      for (const edge of [c.high, c.low]) {
+        if (!edge || !['butterworth', 'linkwitz-riley'].includes(edge.type))
+          throw new Error('Crossover : famille de filtre invalide.');
+        number(edge.frequency, 10, 200, 'Fréquence crossover (Hz)');
+        const step = edge.type === 'butterworth' ? 6 : 12;
+        if (!Number.isInteger(edge.slope) || edge.slope < step || edge.slope > 300 || edge.slope % step !== 0)
+          throw new Error('Crossover : pente invalide pour cette famille.');
+      }
+      if (c.mode === 'bandpass' && c.high.frequency >= c.low.frequency)
+        throw new Error('Crossover : la coupure passe-haut doit être inférieure à la coupure passe-bas.');
+    }
   }
   function multiply(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]; }
+  function crossoverEdge(edge, frequency, highpass) {
+    const r = frequency / edge.frequency;
+    const order = edge.slope / (edge.type === 'butterworth' ? 6 : 12);
+    let response = [1, 0];
+    if (order % 2) {
+      const norm = 1 + r * r;
+      response = highpass ? [r * r / norm, r / norm] : [1 / norm, -r / norm];
+    }
+    for (let k = 0; k < Math.floor(order / 2); k++) {
+      const q = 1 / (2 * Math.sin((2 * k + 1) * Math.PI / (2 * order)));
+      const a = 1 - r * r, b = r / q, norm = a * a + b * b, factor = highpass ? -r * r : 1;
+      response = multiply(response, [factor * a / norm, -factor * b / norm]);
+    }
+    return edge.type === 'linkwitz-riley' ? multiply(response, response) : response;
+  }
   function curveDb(points, frequency) {
     if (frequency <= points[0].frequency) return points[0].db;
     if (frequency >= points[points.length - 1].frequency) return points[points.length - 1].db;
@@ -54,6 +84,11 @@
       const r = frequency / f.frequency, a = 1 - r * r, A = Math.pow(10, f.gain / 40);
       const numerator = r * A / f.q, denominator = r / (A * f.q), norm = a * a + denominator * denominator;
       value = multiply(value, [(a * a + numerator * denominator) / norm, a * (numerator - denominator) / norm]);
+    }
+    const crossover = response && response.crossover;
+    if (includeEq && crossover && crossover.mode !== 'off') {
+      if (crossover.mode !== 'lowpass') value = multiply(value, crossoverEdge(crossover.high, frequency, true));
+      if (crossover.mode !== 'highpass') value = multiply(value, crossoverEdge(crossover.low, frequency, false));
     }
     return value;
   }

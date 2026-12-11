@@ -247,6 +247,13 @@
         });
       });
       if (norm(source) <= sourceScale * 1e-12) throw new Error('Champ nul : les sources se compensent sur la grille. Vérifiez positions et polarités.');
+      if (sourceScale < 1e-20) {
+        // Solve very quiet crossover signals at a stable scale, then restore their physical amplitude.
+        const scaled = source.map(value => value / sourceScale);
+        const result = await solve(multiply, scaled, cancelled, null, preconditioner(mesh, wave, damping));
+        result.x = result.x.map(value => value * sourceScale);
+        return result;
+      }
       return solve(multiply, source, cancelled, previous, preconditioner(mesh, wave, damping));
     }
     return async function (frequency, point, cancelled = () => false, volume = false, plane) {
@@ -285,7 +292,7 @@
         values.push(re * re + im * im);
       }
       const maximum = Math.max(...values.filter(v => v !== null));
-      if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul ou coupe hors du volume : vérifiez sources et hauteur de coupe.');
+      if (!Number.isFinite(maximum) || maximum <= 0) throw new Error('Champ nul ou coupe hors du volume : vérifiez sources et hauteur de coupe.');
       return { nx: width, ny: vertical ? heights.length : ny, nz: vertical ? 1 : heights.length, heights,
         ...(vertical ? { orientation: 'vertical', position: plane.position } : {}),
         values: values.map(v => v === null ? null : Math.max(-60, 10 * Math.log10(Math.max(v / maximum, 1e-30)))),
