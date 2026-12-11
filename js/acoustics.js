@@ -2,8 +2,6 @@
   'use strict';
   const frequencyRange = Object.freeze({ min: 15, max: 200, step: 1 });
   const previewFrequencies = Object.freeze([15, 20, 25, 31, 40, 50, 63, 80, 100, 125, 160, 200]);
-  const workerUrl = typeof document !== 'undefined' && document.currentScript
-    ? new URL('measurement-worker.js?v=parallel-sweep-v1', document.currentScript.src).href : null;
   let measurementCache, mapCache;
 
   function validate(s, formatLength) {
@@ -124,12 +122,32 @@
     validateMeasurement(s, point, cancelled);
     return NumericalAcoustics.calculate(s, false, cancelled, point);
   }
+  function measurementWorker() {
+    self.onmessage = async event => {
+      try {
+        const { state, point, frequencies, start } = event.data;
+        const numerical = NumericalAcoustics.prepare(state);
+        for (let i = 0; i < frequencies.length; i++) {
+          const p = await numerical(frequencies[i], point);
+          self.postMessage({ index: start + i, power: p.re * p.re + p.im * p.im });
+        }
+      } catch (error) {
+        self.postMessage({ error: error.message });
+      }
+    };
+  }
   async function parallelSweep(s, point, frequencies, cancelled, progress) {
-    if (typeof Worker === 'undefined' || !workerUrl) throw new Error('Calcul parallèle indisponible : utilisez le mode normal ou ouvrez le projet via un serveur local.');
+    if (typeof Worker === 'undefined') throw new Error('Calcul parallèle indisponible : utilisez le mode normal.');
     const count = Math.min(4, Math.max(1, navigator.hardwareConcurrency || 2), frequencies.length);
     const workers = [], samples = new Array(frequencies.length);
-    let timer, completed = 0;
+    let timer, workerUrl, completed = 0;
     try {
+      // Reuse the loaded solver factories so workers also work on file: pages.
+      const modules = [RoomGeometry, RoomShape, SubResponse, NumericalAcoustics];
+      const source = modules.map(module => '(' + module.initializeWorker.toString() + ')(self);').join('\n')
+        + '\nself.Acoustics = { frequencyRange: ' + JSON.stringify(frequencyRange) + ', response: (' + response.toString() + ') };\n'
+        + '(' + measurementWorker.toString() + ')();';
+      workerUrl = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
       await new Promise((resolve, reject) => {
         let settled = false;
         const fail = error => { if (!settled) { settled = true; reject(error); } };
@@ -160,6 +178,7 @@
       });
     } finally {
       clearInterval(timer); workers.forEach(worker => worker.terminate());
+      if (workerUrl) URL.revokeObjectURL(workerUrl);
     }
     return samples;
   }

@@ -4,7 +4,7 @@
   const english = {
     "Calcul parallèle expérimental": "Experimental parallel calculation",
     "Le calcul parallèle utilise jusqu’à quatre workers et davantage de mémoire. Il ne réutilise pas les calculs en cache et peut être plus lent selon l’appareil.": "Parallel calculation uses up to four workers and more memory. It does not reuse cached calculations and may be slower on some devices.",
-    "Calcul parallèle indisponible : utilisez le mode normal ou ouvrez le projet via un serveur local.": "Parallel calculation unavailable: use normal mode or open the project through a local server.",
+    "Calcul parallèle indisponible : utilisez le mode normal.": "Parallel calculation unavailable: use normal mode.",
     "Calcul parallèle impossible :": "Parallel calculation failed:",
     "erreur du worker.": "worker error.",
     "réponse du worker illisible.": "unreadable worker response.",

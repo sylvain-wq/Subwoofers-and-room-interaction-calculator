@@ -1,4 +1,4 @@
-(function (root) {
+(function initializeNumericalAcoustics(root) {
   'use strict';
   const norm = a => Math.sqrt(a.reduce((sum, v) => sum + v * v, 0));
   function divide(ar, ai, br, bi) { const d = br * br + bi * bi; return [(ar * br + ai * bi) / d, (ai * br - ar * bi) / d]; }
@@ -304,5 +304,5 @@
   async function calculate(state, volume, cancelled = () => false, point) {
     return prepare(state)(state.frequency, point, cancelled, volume);
   }
-  root.NumericalAcoustics = { grid, calculate, prepare };
+  root.NumericalAcoustics = { grid, calculate, prepare, initializeWorker: initializeNumericalAcoustics };
 })(globalThis);

@@ -1,4 +1,4 @@
-(function (root) {
+(function initializeGeometry(root) {
   'use strict';
   const faces = ['front', 'back', 'left', 'right', 'top', 'bottom'];
   const faceNames = { front: 'Avant', back: 'Arrière', left: 'Gauche', right: 'Droite', top: 'Dessus', bottom: 'Dessous' };
@@ -92,5 +92,5 @@
     }
     return result;
   }
-  root.RoomGeometry = { faces, faceNames, emitters, angle, world, local, containsPoint, crossesBox, faceNormal, faceSize, facePoint, faceCorners, bounds, clampPosition, disk, radiatingArea, sourceSamples };
+  root.RoomGeometry = { faces, faceNames, emitters, angle, world, local, containsPoint, crossesBox, faceNormal, faceSize, facePoint, faceCorners, bounds, clampPosition, disk, radiatingArea, sourceSamples, initializeWorker: initializeGeometry };
 })(globalThis);

@@ -1,4 +1,4 @@
-(function (root) {
+(function initializeSubResponse(root) {
   'use strict';
   const flat = () => ({ mode: 'flat', points: [], filters: [], eqEnabled: true });
   function number(value, min, max, label) {
@@ -124,5 +124,5 @@
     validate({ mode: 'curve', points, filters: [], eqEnabled: true });
     return points;
   }
-  root.SubResponse = { flat, validate, evaluate, curveDb, parseCsv };
+  root.SubResponse = { flat, validate, evaluate, curveDb, parseCsv, initializeWorker: initializeSubResponse };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

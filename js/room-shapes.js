@@ -1,4 +1,4 @@
-(function (root) {
+(function initializeRoomShape(root) {
   'use strict';
   const EPS = 1e-10;
   const normalize = r => ({ ...r, shape: r.shape === undefined ? 'rectangle' : r.shape,
@@ -317,5 +317,5 @@
     return lines;
   }
   root.RoomShape = { tolerance: EPS, normalize, validate, irregular, polygon, resize, fromPolygon, preset, moveBoundary, splitEdge, triangles, center,
-    ceiling, inside, footprint, overlap, containsBox, maxBase, placeMicrophone, roofEdges, ridge, verticalIntervals, rectangles, patches, translationLines };
+    ceiling, inside, footprint, overlap, containsBox, maxBase, placeMicrophone, roofEdges, ridge, verticalIntervals, rectangles, patches, translationLines, initializeWorker: initializeRoomShape };
 })(globalThis);

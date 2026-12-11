@@ -3072,8 +3072,16 @@
       await testAsync('workers : balayage, progression, annulation et erreur', async () => {
         const s = rigidScene(); s.room = RoomShape.normalize({ x: 2, y: 2, z: 1.8, q: 20 });
         s.boxes[0].x = .25; const point = { x: 1.5, y: 1.5, z: 1 };
-        const progress = [], parallel = await Acoustics.measureResponse(s, point, () => false,
-          (done, total) => progress.push([done, total]), undefined, { step: 4, parallel: true });
+        const progress = [], urls = [], OriginalWorker = globalThis.Worker;
+        let parallel;
+        try {
+          globalThis.Worker = class extends OriginalWorker {
+            constructor(url) { urls.push(url); super(url); }
+          };
+          parallel = await Acoustics.measureResponse(s, point, () => false,
+            (done, total) => progress.push([done, total]), undefined, { step: 4, parallel: true });
+        } finally { globalThis.Worker = OriginalWorker; }
+        assert(urls.length && urls.every(url => url.startsWith('blob:')), 'worker nécessitant l’accès direct à un fichier');
         const serial = await Acoustics.measureResponse(s, point, () => false, () => {}, undefined, { step: 4 });
         assert(parallel.length === 48 && parallel.at(-1).frequency === 200 && parallel.every((p, i) =>
           p.frequency === serial[i].frequency && Math.abs(p.db - serial[i].db) < .02), 'courbe parallèle différente du solveur séquentiel');
