@@ -816,8 +816,10 @@
           frame.width = width;
           const ramp = doc.querySelector('.heatmap-scale-ramp').getBoundingClientRect();
           const label = el('heatmap-floor').parentElement.getBoundingClientRect(), reverse = el('heatmap-reverse').getBoundingClientRect();
+          const slider = el('heatmap-floor').getBoundingClientRect(), style = win.getComputedStyle(el('heatmap-floor'));
           assert(label.left > ramp.right && reverse.top >= Math.max(ramp.bottom, label.bottom)
-            && label.right <= win.innerWidth && reverse.right <= win.innerWidth,
+            && label.right <= win.innerWidth && reverse.right <= win.innerWidth
+            && slider.height > slider.width && style.writingMode === 'vertical-lr' && style.direction === 'rtl',
           'réglages mal placés ou hors écran à ' + width + ' px');
         }
         win.I18n.setLanguage('en');

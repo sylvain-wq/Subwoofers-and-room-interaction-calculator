@@ -165,11 +165,11 @@ small { display: block; font-size: .78rem; }
 .heatmap-mode label { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0; font-size: .75rem; }
 .heatmap-mode input { accent-color: var(--accent); }
 #heatmap-reverse[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #253022; }
-#heatmap-floor { display: block; }
+#heatmap-floor { display: block; writing-mode: vertical-lr; direction: rtl; width: 24px; height: 140px; margin: 4px auto 0; }
 #slice-slider, #vertical-slice { display: block; width: 100%; }
 .heatmap-scale { margin: 14px 0; font-size: .78rem; color: var(--text); }
-.heatmap-scale-controls { display: grid; grid-template-columns: 65px minmax(0, 1fr); gap: 8px; align-items: center; }
-.heatmap-scale-controls label { min-width: 0; font-size: .72rem; }
+.heatmap-scale-controls { display: grid; grid-template-columns: 65px minmax(0, 1fr); gap: 8px; align-items: end; }
+.heatmap-scale-controls label { min-width: 0; font-size: .72rem; text-align: center; }
 #heatmap-reverse { width: 100%; padding: 6px; font-size: .75rem; }
 .heatmap-scale-ramp { position: relative; width: 14px; height: 140px; margin: 10px 0; border-radius: 3px; background: linear-gradient(to bottom, var(--heat-high), var(--heat-high-mid), var(--heat-mid), var(--heat-low-mid), var(--heat-low)); }
 .heatmap-scale-tick { position: absolute; top: calc(var(--position) * 25%); left: 22px; transform: translateY(-50%); white-space: nowrap; }
@@ -206,7 +206,7 @@ dialog::backdrop { background: #000b; }
   .heatmap-controls { grid-template-columns: 1fr; gap: 4px; }
   .frequency { grid-template-columns: 1fr; gap: 2px; }
   .viewer-heading { align-items: start; }
-  .heatmap-scale-controls { grid-template-columns: minmax(0, 1fr) minmax(110px, 35%); }
+  .heatmap-scale-controls { grid-template-columns: minmax(0, 1fr) minmax(110px, 35%); align-items: center; }
   .heatmap-scale-ramp { width: calc(100% - 40px); height: 14px; margin: 10px 20px 28px; background: linear-gradient(to right, var(--heat-high), var(--heat-high-mid), var(--heat-mid), var(--heat-low-mid), var(--heat-low)); }
   .heatmap-scale-tick { top: 20px; left: calc(var(--position) * 25%); transform: translateX(-50%); }
   .heatmap-scale-tick::before { top: -5px; right: auto; left: 50%; width: 0; height: 4px; border-top: 0; border-left: 1px solid var(--text); }
