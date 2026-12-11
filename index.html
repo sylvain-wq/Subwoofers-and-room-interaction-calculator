@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=heatmap-reverse-v1">
+  <link rel="stylesheet" href="css/style.css?v=movable-slices-v1">
 </head>
 <body>
   <header class="header">
@@ -178,8 +178,10 @@
         <label id="slice-control" hidden>Hauteur de la coupe Z<input id="slice" type="number" min="0" step="0.05"></label>
       </div>
       <div class="heatmap-controls">
-        <label>Carte sonore<select id="heatmap-mode"><option value="volume">Volume 3D — toute la pièce</option><option value="slice">Coupe horizontale</option></select></label>
+        <label>Carte sonore<select id="heatmap-mode"><option value="volume">Volume 3D — toute la pièce</option><option value="slice">Coupe horizontale</option><option value="vertical">Coupe verticale avant-arrière</option></select></label>
         <label id="opacity-control" for="volume-opacity">Opacité du volume <output id="volume-opacity-value" for="volume-opacity">8 %</output><input id="volume-opacity" type="range" min="2" max="25" value="8" step="1"></label>
+        <label id="slice-slider-control" for="slice-slider" hidden>Déplacer la coupe en hauteur <output id="slice-slider-value" for="slice-slider"></output><input id="slice-slider" type="range" min="0" step="any"></label>
+        <label id="vertical-slice-control" for="vertical-slice" hidden>Déplacer la coupe de gauche à droite <output id="vertical-slice-value" for="vertical-slice"></output><input id="vertical-slice" type="range" min="0" step="any"></label>
         <label for="heatmap-floor">Limite basse de la carte <output id="heatmap-floor-value" for="heatmap-floor">−30 dB</output><input id="heatmap-floor" type="range" min="-60" max="-20" value="-30" step="1"></label>
         <button type="button" id="heatmap-reverse" class="secondary" aria-pressed="false">Inverser les couleurs</button>
       </div>
@@ -387,16 +389,16 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=heatmap-reverse-v1"></script>
+  <script src="js/i18n.js?v=movable-slices-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
-  <script src="js/room-shapes.js?v=split-edge-v1"></script>
+  <script src="js/room-shapes.js?v=movable-slices-v1"></script>
   <script src="js/assemblies.js?v=16-subwoofers-v1"></script>
   <script src="js/response.js"></script>
-  <script src="js/numerical-acoustics.js?v=heatmap-range-v1"></script>
-  <script src="js/acoustics.js?v=16-subwoofers-v1"></script>
+  <script src="js/numerical-acoustics.js?v=movable-slices-v1"></script>
+  <script src="js/acoustics.js?v=movable-slices-v1"></script>
   <script src="js/editors.js?v=room-plan-orientation-v1"></script>
   <script src="js/response-editor.js"></script>
-  <script src="js/app.js?v=heatmap-reverse-v1"></script>
+  <script src="js/app.js?v=movable-slices-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

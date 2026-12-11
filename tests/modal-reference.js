@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   // Empty rectangular-room reference retained only for analytical and UI tests.
-  function grid(s, nx, ny, heights, point) {
+  function grid(s, nx, ny, heights, point, verticalPosition) {
     Acoustics.validate(s);
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
     const room = s.room, k = 2 * Math.PI * s.frequency / 343, limit = 2 * Math.PI * 320 / 343;
@@ -29,7 +29,7 @@
           }
           const factor = normalization / denominator;
           const re = (sr * a + si * b) * factor, im = (si * a - sr * b) * factor;
-          const xs = Array.from({ length: nx }, (_, i) => Math.cos(kx * (point ? point.x : (i + .5) * room.x / nx)));
+          const xs = Array.from({ length: nx }, (_, i) => Math.cos(kx * (point ? point.x : verticalPosition === undefined ? (i + .5) * room.x / nx : verticalPosition)));
           const ys = Array.from({ length: ny }, (_, i) => Math.cos(ky * (point ? point.y : (i + .5) * room.y / ny)));
           for (let layer = 0; layer < heights.length; layer++) {
             const zs = Math.cos(kz * heights[layer]);
@@ -44,7 +44,10 @@
     if (point) return { re: fields[0][0], im: fields[0][1] };
     const power = fields.map(v => v[0] * v[0] + v[1] * v[1]), maximum = Math.max(...power);
     if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul ou indéterminé : vérifiez les niveaux et les polarités des sources.');
-    return { values: power.map(v => Math.max(-60, 10 * Math.log10(Math.max(v / maximum, 1e-30)))), nx, ny, nz: heights.length, heights, modes };
+    return { values: power.map(v => Math.max(-60, 10 * Math.log10(Math.max(v / maximum, 1e-30)))),
+      nx: verticalPosition === undefined ? nx : ny, ny: verticalPosition === undefined ? ny : heights.length,
+      nz: verticalPosition === undefined ? heights.length : 1, heights, modes,
+      ...(verticalPosition === undefined ? {} : { orientation: 'vertical', position: verticalPosition }) };
   }
   const pressure = (s, point) => grid(s, 1, 1, [point.z], point);
   async function measureResponse(s, point, cancelled = () => false, progress = () => {}, preview, { step = 1, previewOnly = false } = {}) {
@@ -78,5 +81,6 @@
     return samples.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / maximum, 1e-12)) }));
   }
   root.ModalReference = { pressure, measureResponse, calculate: s => grid(s, 32, 24, [s.slice]),
+    calculateVertical: (s, position) => grid(s, 1, 24, Array.from({ length: 12 }, (_, i) => (i + .5) * s.room.z / 12), null, position),
     calculateVolume: s => grid(s, 20, 16, Array.from({ length: 12 }, (_, i) => (i + .5) * s.room.z / 12)) };
 })(globalThis);

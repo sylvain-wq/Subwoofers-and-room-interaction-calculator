@@ -249,8 +249,10 @@
       if (norm(source) <= sourceScale * 1e-12) throw new Error('Champ nul : les sources se compensent sur la grille. Vérifiez positions et polarités.');
       return solve(multiply, source, cancelled, previous, preconditioner(mesh, wave, damping));
     }
-    return async function (frequency, point, cancelled = () => false, volume = false) {
+    return async function (frequency, point, cancelled = () => false, volume = false, plane) {
       if (cancelled()) throw new DOMException('Calcul remplacé par une nouvelle configuration.', 'AbortError');
+      if (plane && (!['x', 'z'].includes(plane.axis) || !Number.isFinite(plane.position)
+        || plane.position < 0 || plane.position > r[plane.axis])) throw new Error('Position de coupe invalide.');
       if (point && boxes.some(box => RoomGeometry.containsPoint(box, [point.x, point.y, point.z], 1e-9)))
         throw new Error('Microphone : la capsule est à l’intérieur d’un coffret. Déplacez le microphone.');
       const cached = solutions.get(frequency), solution = cached || await solveFrequency(frequency, cancelled);
@@ -266,10 +268,12 @@
         }
         return { re, im, residual: solution.residual, iterations: cached ? 0 : solution.iterations, cached: Boolean(cached) };
       }
-      const heights = volume ? centers[2] : [state.slice];
+      const vertical = plane && plane.axis === 'x';
+      const heights = volume || vertical ? centers[2] : [plane ? plane.position : state.slice];
+      const width = vertical ? ny : nx, depth = vertical ? 1 : ny;
       const values = [];
-      for (let k = 0; k < heights.length; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-        const x = centers[0][i], y = centers[1][j], z = heights[k];
+      for (let k = 0; k < heights.length; k++) for (let j = 0; j < depth; j++) for (let i = 0; i < width; i++) {
+        const x = vertical ? plane.position : centers[0][i], y = centers[1][vertical ? i : j], z = heights[k];
         if (!RoomShape.inside(r, x, y, z) || boxes.some(box => RoomGeometry.containsPoint(box, [x, y, z], -1e-10))) { values.push(null); continue; }
         let re = 0, im = 0;
         if (volume) {
@@ -282,8 +286,10 @@
       }
       const maximum = Math.max(...values.filter(v => v !== null));
       if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul ou coupe hors du volume : vérifiez sources et hauteur de coupe.');
-      return { nx, ny, nz: heights.length, heights, values: values.map(v => v === null ? null : Math.max(-60, 10 * Math.log10(Math.max(v / maximum, 1e-30)))),
-        method: 'Volumes finis 3D', cells: cells.length, iterations: solution.iterations, residual: solution.residual, spacing: [dx, dy, dz],
+      return { nx: width, ny: vertical ? heights.length : ny, nz: vertical ? 1 : heights.length, heights,
+        ...(vertical ? { orientation: 'vertical', position: plane.position } : {}),
+        values: values.map(v => v === null ? null : Math.max(-60, 10 * Math.log10(Math.max(v / maximum, 1e-30)))),
+        method: 'Volumes finis 3D', cells: cells.length, iterations: cached ? 0 : solution.iterations, residual: solution.residual, spacing: [dx, dy, dz],
         xEdges: edges[0], yEdges: edges[1], zEdges: edges[2], cabinetObstacles: boxes.length > 0,
         airVolume: mesh.airVolume, occupiedVolume: mesh.occupiedVolume, cabinetVolumeError: mesh.volumeError, overlappingCabinets: mesh.overlap };
     };

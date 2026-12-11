@@ -2,7 +2,7 @@
   'use strict';
   const frequencyRange = Object.freeze({ min: 15, max: 200, step: 1 });
   const previewFrequencies = Object.freeze([15, 20, 25, 31, 40, 50, 63, 80, 100, 125, 160, 200]);
-  let measurementCache;
+  let measurementCache, mapCache;
 
   function validate(s, formatLength) {
     function number(value, min, max, name) {
@@ -77,16 +77,21 @@
     return [re * Math.cos(phase) - im * Math.sin(phase), re * Math.sin(phase) + im * Math.cos(phase)];
   }
 
-  function calculate(s, cancelled) {
+  function calculateMap(s, volume, plane, cancelled) {
     validate(s);
     if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
-    return NumericalAcoustics.calculate(s, false, cancelled);
+    if (plane && (!['x', 'z'].includes(plane.axis) || !Number.isFinite(plane.position)
+      || plane.position < 0 || plane.position > s.room[plane.axis])) throw new Error('Position de coupe invalide.');
+    const key = JSON.stringify([s.room, s.boxes, s.frequency]);
+    if (!mapCache || mapCache.key !== key)
+      mapCache = { key, numerical: NumericalAcoustics.prepare(JSON.parse(JSON.stringify(s)), { cacheFrequencies: true }) };
+    return mapCache.numerical(s.frequency, null, cancelled, volume, plane);
   }
+  const calculate = (s, cancelled) => calculateMap(s, false, { axis: 'z', position: s.slice }, cancelled);
   function calculateVolume(s, cancelled) {
-    validate(s);
-    if (!s.boxes.length) throw new Error('Ajoutez un subwoofer pour calculer la carte sonore.');
-    return NumericalAcoustics.calculate(s, true, cancelled);
+    return calculateMap(s, true, null, cancelled);
   }
+  const calculateVertical = (s, position, cancelled) => calculateMap(s, false, { axis: 'x', position }, cancelled);
   function validateMeasurement(s, point, cancelled) {
     validate(s);
     if (!point || !['x', 'y', 'z'].every(key => typeof point[key] === 'number' && Number.isFinite(point[key]))
@@ -138,5 +143,5 @@
     if (!Number.isFinite(maximum) || maximum < 1e-30) throw new Error('Champ nul au microphone : vérifiez les niveaux et les polarités des subs.');
     return samples.map(p => ({ frequency: p.frequency, db: 10 * Math.log10(Math.max(p.power / maximum, 1e-12)) }));
   }
-  root.Acoustics = { frequencyRange, previewFrequencies, validate, response, calculate, calculateVolume, pressure, measureResponse };
+  root.Acoustics = { frequencyRange, previewFrequencies, validate, response, calculate, calculateVolume, calculateVertical, pressure, measureResponse };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

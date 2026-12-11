@@ -7,6 +7,7 @@
     emitters: [{ face: 'front', x: .25, z: .25, diameter: 12 }],
     driver: { fc: 35, q: .71, gain: 0, delay: 0, invert: false, response: SubResponse.flat() } });
   let state = { version: 2, room: RoomShape.normalize({ x: 12 * .3048, y: 15 * .3048, z: 8 * .3048, q: 20 }), frequency: 50, slice: 1.2, boxes: [defaultBox()] };
+  let verticalSlice = state.room.x / 2;
   function defaultMicrophone(room) {
     const [x, y] = RoomShape.center(room);
     return { enabled: false, x, y, z: Math.min(1.2, RoomShape.ceiling(room, x)) };
@@ -76,6 +77,13 @@
     $('slice').max = displayLength(state.room.z, 'slice');
   }
   const formatLength = (value, id) => displayLength(value, id) + ' ' + units[fieldUnits[id]].label;
+  function syncSliceControls() {
+    verticalSlice = Math.max(0, Math.min(state.room.x, verticalSlice));
+    $('slice-slider').max = state.room.z; $('slice-slider').value = state.slice;
+    $('slice-slider-value').textContent = formatLength(state.slice, 'slice');
+    $('vertical-slice').max = state.room.x; $('vertical-slice').value = verticalSlice;
+    $('vertical-slice-value').textContent = formatLength(verticalSlice, 'slice');
+  }
   for (const id of lengthIds) {
     const element = $(id), label = element.closest('label'), wrapper = document.createElement('span');
     const select = document.createElement('select');
@@ -239,7 +247,7 @@
     $('frequency').value = state.frequency; $('frequency-value').textContent = state.frequency + ' Hz';
     $('mic-enabled').checked = state.microphone.enabled;
     $('mic-step').value = state.microphone.step === undefined ? 1 : state.microphone.step;
-    writeLength('slice', state.slice); $('slice').max = displayLength(state.room.z, 'slice');
+    writeLength('slice', state.slice); $('slice').max = displayLength(state.room.z, 'slice'); syncSliceControls();
     const select = $('box-select');
     select.replaceChildren();
     state.boxes.forEach((_, i) => { const option = document.createElement('option'); option.value = i; option.textContent = 'S' + (i + 1); select.appendChild(option); });
@@ -357,7 +365,7 @@
     Acoustics.validate(next, formatLength);
     return { next, adjustment };
   }
-  function commit() {
+  function commit(quickSlice = false) {
     try {
       const microphoneValues = ['x', 'y', 'z'].map(key => readLength('mic-' + key, state.microphone[key]));
       const boxValues = state.boxes[selected] && ['x', 'y', 'z'].map(key => readLength('box-' + key, state.boxes[selected][key]));
@@ -374,16 +382,17 @@
       $('frequency-value').textContent = state.frequency + ' Hz';
       drawResponsePreview();
       $('slice').max = displayLength(state.room.z, 'slice');
+      syncSliceControls();
       showError('');
       fillSceneList();
-      schedule();
+      schedule(quickSlice === true ? 0 : 100);
       return true;
     } catch (error) {
       showError(error.message + ' Corrigez les champs : la dernière configuration valide reste affichée.');
       return false;
     }
   }
-  function schedule() {
+  function schedule(delay = 100) {
     queuePersistence();
     clearTimeout(timer);
     const request = ++calculation;
@@ -394,9 +403,10 @@
     if (!state.boxes.length) return;
     timer = setTimeout(async () => {
       try {
-        const volume = $('heatmap-mode').value === 'volume';
+        const mode = $('heatmap-mode').value, volume = mode === 'volume';
         const snapshot = clone(state), cancelled = () => calculation !== request;
-        const result = await (volume ? Acoustics.calculateVolume(snapshot, cancelled) : Acoustics.calculate(snapshot, cancelled));
+        const result = await (volume ? Acoustics.calculateVolume(snapshot, cancelled)
+          : mode === 'vertical' ? Acoustics.calculateVertical(snapshot, verticalSlice, cancelled) : Acoustics.calculate(snapshot, cancelled));
         if (cancelled()) return;
         map = result;
         const grid = map.nx + ' × ' + map.ny + (volume ? ' × ' + map.nz : '');
@@ -405,14 +415,14 @@
             + (map.cabinetVolumeError > .15 ? ' · attention : volume des coffrets approximé à plus de 15 %' : '')
             + (map.overlappingCabinets ? ' · attention : coffrets superposés, volumes réunis' : '') : '')
           + (343 / state.frequency / Math.max(...map.spacing) < 6 ? ' · attention : grille grossière pour cette fréquence' : '') : map.modes + ' modes';
-        $('calculation-status').textContent = model + ' · ' + state.boxes.reduce((sum, b) => sum + b.emitters.length, 0) + ' surface(s) émissive(s) · ' + (volume ? 'volume 3D' : 'coupe horizontale') + ' · grille ' + grid + ' · maximum du ' + (volume ? 'volume' : 'plan') + ' = 0 dB';
+        $('calculation-status').textContent = model + ' · ' + state.boxes.reduce((sum, b) => sum + b.emitters.length, 0) + ' surface(s) émissive(s) · ' + (volume ? 'volume 3D' : mode === 'vertical' ? 'coupe verticale' : 'coupe horizontale') + ' · grille ' + grid + ' · maximum du ' + (volume ? 'volume' : 'plan') + ' = 0 dB';
       } catch (error) {
         if (request !== calculation) return;
         map = null;
         $('calculation-status').textContent = 'Calcul impossible : ' + error.message;
       }
       draw();
-    }, 100);
+    }, delay);
   }
   function projection() {
     const r = state.room, c = Math.cos(yaw), s = Math.sin(yaw);
@@ -643,9 +653,21 @@
     hitFaces = [];
     const facesToDraw = [];
     const xEdges = map && (map.xEdges || Array.from({ length: map.nx + 1 }, (_, i) => i * r.x / map.nx));
-    const yEdges = map && (map.yEdges || Array.from({ length: map.ny + 1 }, (_, i) => i * r.y / map.ny));
-    const zEdges = map && (map.zEdges || Array.from({ length: map.nz + 1 }, (_, i) => i * r.z / map.nz));
-    if (map && map.nz === 1) {
+    const yEdges = map && (map.yEdges || Array.from({ length: (map.orientation === 'vertical' ? map.nx : map.ny) + 1 }, (_, i) => i * r.y / (map.orientation === 'vertical' ? map.nx : map.ny)));
+    const zEdges = map && (map.zEdges || Array.from({ length: (map.orientation === 'vertical' ? map.ny : map.nz) + 1 }, (_, i) => i * r.z / (map.orientation === 'vertical' ? map.ny : map.nz)));
+    if (map && map.orientation === 'vertical') {
+      const x = map.position, intervals = RoomShape.verticalIntervals(r, x), ceiling = RoomShape.ceiling(r, x);
+      for (let k = 0; k < map.ny; k++) for (let j = 0; j < map.nx; j++) {
+        const value = map.values[k * map.nx + j]; if (value === null) continue;
+        const z = zEdges[k], Z = Math.min(zEdges[k + 1], ceiling);
+        if (Z <= z) continue;
+        const shade = color(value, colorFloor, reversed);
+        for (const [low, high] of intervals) {
+          const y = Math.max(yEdges[j], low), Y = Math.min(yEdges[j + 1], high);
+          if (Y > y) polygon([pt(x, y, z), pt(x, Y, z), pt(x, Y, Z), pt(x, y, Z)], shade, shade);
+        }
+      }
+    } else if (map && map.nz === 1) {
       for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
         const x0 = xEdges[i], x1 = xEdges[i + 1], y0 = yEdges[j], y1 = yEdges[j + 1];
         const value = map.values[j * map.nx + i]; if (value === null) continue;
@@ -1001,12 +1023,22 @@
     input.addEventListener('change', () => { drag = null; draw(); canvas.focus({ preventScroll: true }); });
   });
   $('heatmap-mode').addEventListener('change', () => {
-    const volume = $('heatmap-mode').value === 'volume';
-    $('slice-control').hidden = volume; $('opacity-control').hidden = !volume;
+    const mode = $('heatmap-mode').value, volume = mode === 'volume';
+    $('slice-control').hidden = mode !== 'slice'; $('slice-slider-control').hidden = mode !== 'slice';
+    $('vertical-slice-control').hidden = mode !== 'vertical'; $('opacity-control').hidden = !volume;
     $('heatmap-help').textContent = volume
       ? "Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition."
+      : mode === 'vertical' ? 'Coupe verticale avant-arrière à la position X choisie. Les niveaux sont relatifs au maximum de ce plan, et non au maximum du volume 3D.'
       : 'Coupe horizontale à la hauteur choisie. Les niveaux sont relatifs au maximum de ce plan, et non au maximum du volume 3D.';
     schedule();
+  });
+  $('slice-slider').addEventListener('input', () => {
+    $('slice').value = displayLength($('slice-slider').valueAsNumber, 'slice');
+    if (!commit(true)) { writeLength('slice', state.slice); syncSliceControls(); }
+  });
+  $('vertical-slice').addEventListener('input', () => {
+    verticalSlice = $('vertical-slice').valueAsNumber;
+    syncSliceControls(); schedule(0);
   });
   $('volume-opacity').addEventListener('input', () => {
     $('volume-opacity-value').textContent = $('volume-opacity').value + ' %';

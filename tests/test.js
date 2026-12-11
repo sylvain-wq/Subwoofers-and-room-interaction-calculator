@@ -93,6 +93,13 @@
         assert(other < 0 || !RoomGeometry.crossesBox(box, point, mesh.positions[other]), 'transmission au travers du coffret');
       }
     });
+    test('coupe verticale : intervalles dans un contour concave', () => {
+      const room = RoomShape.normalize({ x: 4, y: 4, z: 2.4, q: 20, shape: 'polygon',
+        vertices: [[0, 0], [4, 0], [4, 1], [1, 1], [1, 3], [4, 3], [4, 4], [0, 4]] });
+      RoomShape.validate(room);
+      assert(JSON.stringify(RoomShape.verticalIntervals(room, 2)) === '[[0,1],[3,4]]', 'coupe passant dans le retrait');
+      assert(JSON.stringify(RoomShape.verticalIntervals(room, .5)) === '[[0,4]]', 'coupe continue incorrecte');
+    });
     const center = RoomGeometry.world(box, .25, .25, .25);
     assert(RoomGeometry.crossesBox(box, [0, center[1], center[2]], [3, center[1], center[2]]), 'intersection du coffret tourné ignorée');
   });
@@ -1640,7 +1647,35 @@
       change('heatmap-mode', 'slice');
       await new Promise(resolve => setTimeout(resolve, 200));
       test('interface : coupe horizontale disponible séparément', () => {
-        assert(!el('slice-control').hidden && el('opacity-control').hidden && /coupe horizontale/.test(el('calculation-status').textContent), 'coupe non accessible');
+        assert(!el('slice-control').hidden && !el('slice-slider-control').hidden && el('vertical-slice-control').hidden
+          && el('opacity-control').hidden && /coupe horizontale/.test(el('calculation-status').textContent), 'coupe non accessible');
+      });
+      await testAsync('interface : déplacer les deux plans sans ligne supplémentaire', async () => {
+        const oldHeight = Number(el('slice-slider').value);
+        input('slice-slider', el('slice-slider').max);
+        assert(near(Number(el('slice-slider').value), Number(el('slice-slider').max), 1e-8), 'plafond non accessible');
+        input('slice-slider', .6); await new Promise(resolve => setTimeout(resolve, 200));
+        assert(near(Number(el('slice-slider').value), .6, 1e-8) && /coupe horizontale/.test(el('calculation-status').textContent), 'hauteur non appliquée');
+        change('heatmap-mode', 'vertical'); await new Promise(resolve => setTimeout(resolve, 200));
+        assert(el('slice-control').hidden && el('slice-slider-control').hidden && !el('vertical-slice-control').hidden
+          && el('opacity-control').hidden && /coupe verticale/.test(el('calculation-status').textContent), 'coupe verticale non accessible');
+        const originalVertical = win.Acoustics.calculateVertical, positions = [];
+        try {
+          win.Acoustics.calculateVertical = (s, position) => {
+            positions.push(position);
+            return { nx: 1, ny: 1, nz: 1, orientation: 'vertical', position, values: [0], modes: 1 };
+          };
+          for (const x of [.8, 1, 1.2]) { input('vertical-slice', x); await new Promise(resolve => setTimeout(resolve, 40)); }
+          assert(positions.join() === '0.8,1,1.2', 'coupe non actualisée pendant le glissement');
+        } finally { win.Acoustics.calculateVertical = originalVertical; }
+        const before = el('scene').toDataURL();
+        input('vertical-slice', el('vertical-slice').max);
+        assert(near(Number(el('vertical-slice').value), Number(el('vertical-slice').max), 1e-8), 'mur opposé inaccessible');
+        input('vertical-slice', .7); await new Promise(resolve => setTimeout(resolve, 200));
+        assert(near(Number(el('vertical-slice').value), .7, 1e-8) && el('scene').toDataURL() !== before
+          && /coupe verticale/.test(el('calculation-status').textContent), 'coupe verticale non déplacée');
+        change('heatmap-mode', 'slice'); input('slice-slider', oldHeight);
+        await new Promise(resolve => setTimeout(resolve, 200));
       });
       change('heatmap-mode', 'volume');
       await new Promise(resolve => setTimeout(resolve, 200));
@@ -2241,6 +2276,55 @@
           changeUnit('in'); assert(el('mic-x').value.split('.')[1].length <= 2, 'trop de décimales en pouces');
           assert(JSON.stringify((await savedProject()).microphone) === JSON.stringify(configured.microphone), 'affichage arrondi altérant le JSON');
         } finally { await upload(JSON.stringify(backup)); }
+      });
+      await testAsync('acoustique numérique : coupe verticale et réutilisation du champ', async () => {
+        const s = rigidScene(); s.room.q = 19.123;
+        const first = await Acoustics.calculateVertical(s, .8);
+        assert(first.orientation === 'vertical' && first.position === .8 && first.nz === 1
+          && first.nx === first.yEdges.length - 1 && first.ny === first.zEdges.length - 1
+          && first.values.length === first.nx * first.ny && Math.max(...first.values.filter(Number.isFinite)) === 0,
+          'format ou normalisation de la coupe incorrect');
+        const index = first.values.findIndex(v => v !== null && v < -1 && v > -40);
+        assert(index >= 0, 'aucun point de comparaison sur la coupe');
+        const pointAt = i => ({ x: .8, y: (first.yEdges[i % first.nx] + first.yEdges[i % first.nx + 1]) / 2,
+          z: (first.zEdges[Math.floor(i / first.nx)] + first.zEdges[Math.floor(i / first.nx) + 1]) / 2 });
+        const low = await Acoustics.pressure(s, pointAt(index)), high = await Acoustics.pressure(s, pointAt(first.values.indexOf(0)));
+        assert(near(first.values[index], 20 * Math.log10(Math.hypot(low.re, low.im) / Math.hypot(high.re, high.im)), 1e-3), 'coupe non issue de la pression complexe');
+        const moved = await Acoustics.calculateVertical(s, 1.1), horizontal = await Acoustics.calculate(s);
+        assert(moved.iterations === 0 && horizontal.iterations === 0 && moved.values.some((v, i) => v !== first.values[i]), 'champ non réutilisé ou coupe inchangée');
+        for (const x of [0, s.room.x]) {
+          const edge = await Acoustics.calculateVertical(s, x);
+          assert(edge.position === x && edge.values.some(Number.isFinite), 'extrémité de coupe inaccessible');
+        }
+        for (const x of [-.01, s.room.x + .01, NaN]) {
+          let rejected = false; try { await Acoustics.calculateVertical(s, x); } catch (e) { rejected = /Position de coupe invalide/.test(e.message); }
+          assert(rejected, 'position de coupe invalide acceptée');
+        }
+        let cancelled = false; try { await Acoustics.calculateVertical(s, .8, () => true); } catch (e) { cancelled = e.name === 'AbortError'; }
+        assert(cancelled, 'coupe obsolète non annulée');
+        s.frequency = 51;
+        const changed = await Acoustics.calculateVertical(s, .8);
+        assert(changed.iterations > 0, 'champ réutilisé après changement de fréquence');
+        s.boxes[0].driver.gain = -3;
+        const changedSource = await Acoustics.calculateVertical(s, .8);
+        assert(changedSource.iterations > 0, 'champ réutilisé après changement de source');
+      });
+      await testAsync('coupe verticale : retrait, toit et coffret masqués', async () => {
+        const s = rigidScene();
+        s.room = RoomShape.normalize({ ...s.room, shape: 'l', notchX: 1, notchY: 1, roof: 'gable', eaveZ: 1.5 });
+        for (const x of [1.4, 2.3]) {
+          const map = await Acoustics.calculateVertical(s, x);
+          let exterior = 0, solid = 0, air = 0;
+          map.values.forEach((value, i) => {
+            const y = (map.yEdges[i % map.nx] + map.yEdges[i % map.nx + 1]) / 2;
+            const z = (map.zEdges[Math.floor(i / map.nx)] + map.zEdges[Math.floor(i / map.nx) + 1]) / 2;
+            if (!RoomShape.inside(s.room, x, y, z)) { exterior++; assert(value === null, 'extérieur ou toit coloré'); }
+            else if (RoomGeometry.containsPoint(s.boxes[0], [x, y, z], -1e-10)) { solid++; assert(value === null, 'coffret coloré'); }
+            else if (value !== null) air++;
+          });
+          assert(air > 0 && (x !== 1.4 || solid > 0) && (x !== 2.3 || exterior > 0),
+            'masques de coupe incomplets : ' + [x, exterior, solid, air].join(', '));
+        }
       });
       await testAsync('acoustique numérique : conservation des creux sous −30 dB', async () => {
         const s = rigidScene(); s.room.q = 100;

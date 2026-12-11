@@ -153,6 +153,7 @@ small { display: block; font-size: .78rem; }
 .heatmap-controls label { min-width: 0; }
 #heatmap-reverse[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #253022; }
 #heatmap-floor { display: block; }
+#slice-slider, #vertical-slice { display: block; width: 100%; }
 .heatmap-scale { margin: 14px 0; font-size: .78rem; color: var(--text); }
 .heatmap-scale-ramp { position: relative; width: 14px; height: 140px; margin: 10px 0; border-radius: 3px; background: linear-gradient(to bottom, var(--heat-high), var(--heat-high-mid), var(--heat-mid), var(--heat-low-mid), var(--heat-low)); }
 .heatmap-scale-tick { position: absolute; top: calc(var(--position) * 25%); left: 22px; transform: translateY(-50%); white-space: nowrap; }

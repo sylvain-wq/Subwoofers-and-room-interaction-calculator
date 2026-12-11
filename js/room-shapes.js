@@ -245,9 +245,8 @@
     edges.push(...ridge(room));
     return edges;
   }
-  function ridge(room) {
-    if (room.roof !== 'gable') return [];
-    const x = room.x / 2, outline = polygon(room), cuts = [0, room.y], edges = [];
+  function verticalIntervals(room, x) {
+    const outline = polygon(room), cuts = [0, room.y], intervals = [];
     outline.forEach((a, i) => {
       const b = outline[(i + 1) % outline.length];
       if (a[0] === b[0]) { if (Math.abs(a[0] - x) <= EPS) cuts.push(a[1], b[1]); }
@@ -255,8 +254,13 @@
     });
     const sorted = [...new Set(cuts)].sort((a, b) => a - b);
     for (let i = 1; i < sorted.length; i++) if (sorted[i] - sorted[i - 1] > EPS && inside(room, x, (sorted[i] + sorted[i - 1]) / 2))
-      edges.push([[x, sorted[i - 1], room.z], [x, sorted[i], room.z]]);
-    return edges;
+      intervals.push([sorted[i - 1], sorted[i]]);
+    return intervals;
+  }
+  function ridge(room) {
+    if (room.roof !== 'gable') return [];
+    const x = room.x / 2;
+    return verticalIntervals(room, x).map(([a, b]) => [[x, a, room.z], [x, b, room.z]]);
   }
   function rectangles(room, x, y, X, Y, z) {
     if (room.shape === 'polygon') throw new Error('Utilisez les surfaces polygonales pour un contour libre.');
@@ -313,5 +317,5 @@
     return lines;
   }
   root.RoomShape = { tolerance: EPS, normalize, validate, irregular, polygon, resize, fromPolygon, preset, moveBoundary, splitEdge, triangles, center,
-    ceiling, inside, footprint, overlap, containsBox, maxBase, placeMicrophone, roofEdges, ridge, rectangles, patches, translationLines };
+    ceiling, inside, footprint, overlap, containsBox, maxBase, placeMicrophone, roofEdges, ridge, verticalIntervals, rectangles, patches, translationLines };
 })(globalThis);
