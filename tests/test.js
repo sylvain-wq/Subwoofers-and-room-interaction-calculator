@@ -2197,6 +2197,61 @@
           assert(/Storage full/.test(d.getElementById('storage-status').textContent) && d.getElementById('error').hidden, 'quota non signalé ou projet rendu inutilisable');
         } finally { fixtureStores.delete(fixture.dataset.storageId); fixture.remove(); }
       });
+      await testAsync('unités : valeurs par langue et préférence indépendante du projet', async () => {
+        const storage = memoryStorage(), projectKey = 'subwoofer-room.project.v2', unitKey = 'subwoofer-room.unit-system';
+        const project = JSON.stringify(await savedProject());
+        storage.setItem(projectKey, project);
+        const fixture = document.createElement('iframe'); document.body.appendChild(fixture);
+        try {
+          await loadApplication(fixture, storage, true);
+          let d = fixture.contentDocument, w = fixture.contentWindow;
+          const checked = () => d.querySelector('input[name="unit-system"]:checked').value;
+          assert(d.documentElement.lang === 'en' && checked() === 'imperial' && d.getElementById('room-x-unit').value === 'in', 'anglais non impérial par défaut');
+          w.I18n.setLanguage('fr');
+          assert(checked() === 'metric' && d.getElementById('room-x-unit').value === 'mm', 'français non métrique par défaut');
+          w.I18n.setLanguage('en');
+          const originalWidth = d.getElementById('room-x').value;
+          d.getElementById('room-x').value = 1;
+          d.getElementById('room-x').dispatchEvent(new w.Event('input', { bubbles: true }));
+          w.I18n.setLanguage('fr');
+          assert(checked() === 'imperial' && d.getElementById('room-x').value === '1' && !d.getElementById('error').hidden, 'saisie invalide perdue lors du changement de langue');
+          d.getElementById('room-x').value = originalWidth;
+          d.getElementById('room-x').dispatchEvent(new w.Event('input', { bubbles: true }));
+          assert(checked() === 'metric' && near(Number(d.getElementById('room-x').value), JSON.parse(project).room.x * 1000, 1e-5), 'unités en attente non appliquées après correction');
+          d.querySelector('input[name="unit-system"][value="metric"]').click();
+          assert(storage.getItem(unitKey) === 'metric', 'choix manuel du système déjà actif non mémorisé');
+          w.I18n.setLanguage('en');
+          assert(checked() === 'metric' && d.getElementById('room-x-unit').value === 'mm', 'choix manuel perdu au changement de langue');
+          w.dispatchEvent(new w.Event('pagehide'));
+          assert(storage.getItem(projectKey) === project, 'unités ajoutées au projet ou géométrie modifiée');
+          await loadApplication(fixture, storage, true); d = fixture.contentDocument; w = fixture.contentWindow;
+          assert(d.documentElement.lang === 'en' && checked() === 'metric', 'choix manuel non restauré au rechargement');
+          d.querySelector('input[name="unit-system"][value="imperial"]').click();
+          assert(checked() === 'imperial' && storage.getItem(unitKey) === 'imperial', 'nouveau choix manuel non mémorisé');
+          w.I18n.setLanguage('fr'); assert(checked() === 'imperial', 'choix impérial perdu en français');
+          await loadApplication(fixture, storage, true); d = fixture.contentDocument;
+          assert(checked() === 'imperial', 'choix impérial non restauré');
+        } finally { fixtureStores.delete(fixture.dataset.storageId); fixture.remove(); }
+      });
+      await testAsync('unités : stockage invalide ou inaccessible signalé', async () => {
+        const storage = memoryStorage(), key = 'subwoofer-room.unit-system', fixture = document.createElement('iframe');
+        document.body.appendChild(fixture); storage.setItem(key, 'invalid');
+        try {
+          await loadApplication(fixture, storage, true);
+          let d = fixture.contentDocument;
+          assert(!d.getElementById('unit-storage-status').hidden && storage.getItem(key) === 'invalid'
+            && d.querySelector('input[name="unit-system"]:checked').value === 'imperial', 'préférence invalide non signalée ou écrasée');
+          storage.getItem = () => { throw new Error('Storage blocked'); };
+          storage.setItem = () => { throw new Error('Storage full'); };
+          await loadApplication(fixture, storage, true); d = fixture.contentDocument;
+          assert(/Storage blocked/.test(d.getElementById('unit-storage-status').textContent), 'erreur de lecture des unités masquée');
+          d.querySelector('input[name="unit-system"][value="metric"]').click();
+          assert(/Storage full/.test(d.getElementById('unit-storage-status').textContent)
+            && d.querySelector('input[name="unit-system"]:checked').value === 'metric', 'erreur de sauvegarde masquée ou choix refusé');
+          fixture.contentWindow.I18n.setLanguage('fr');
+          assert(d.querySelector('input[name="unit-system"]:checked').value === 'metric', 'choix en mémoire perdu après échec de sauvegarde');
+        } finally { fixtureStores.delete(fixture.dataset.storageId); fixture.remove(); }
+      });
       await testAsync('souris : pause en onglet masqué ou fenêtre ouverte et clavier indépendant', async () => {
         const f = await mouseFixture();
         try {

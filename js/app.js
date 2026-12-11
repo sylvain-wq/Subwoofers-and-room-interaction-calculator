@@ -39,6 +39,8 @@
     ft: { factor: 1 / .3048, label: 'pi', name: 'pieds' }
   };
   const fieldUnits = Object.fromEntries(lengthIds.map(id => [id, 'mm']));
+  const unitStorageKey = 'subwoofer-room.unit-system';
+  let unitPreference = null, pendingLanguageSystem = null;
   const displayed = {};
   let rotationPlacement = null;
   const rotationKey = (boxes, room) => JSON.stringify([selected, room, boxes.map(b =>
@@ -77,6 +79,37 @@
       element.step = 'any';
     }
     $('slice').max = displayLength(state.room.z, 'slice');
+  }
+  function chooseUnitSystem(next) {
+    system = next;
+    lengthIds.forEach(id => { fieldUnits[id] = system === 'metric' ? 'mm' : 'in'; });
+  }
+  function applyUnitSystem(next) {
+    chooseUnitSystem(next); updateUnits(); fill();
+  }
+  function unitStorageStatus(message) {
+    $('unit-storage-status').textContent = message;
+    $('unit-storage-status').hidden = !message;
+  }
+  function restoreUnitPreference() {
+    try {
+      const saved = localStorage.getItem(unitStorageKey);
+      if (saved !== null && !['metric', 'imperial'].includes(saved)) throw new Error('Choix d’unités mémorisé invalide.');
+      unitPreference = saved;
+    } catch (error) {
+      unitStorageStatus('Impossible de restaurer les unités mémorisées : ' + error.message);
+    }
+    chooseUnitSystem(unitPreference || (document.documentElement.lang === 'fr' ? 'metric' : 'imperial'));
+  }
+  function saveUnitPreference() {
+    unitPreference = system;
+    pendingLanguageSystem = null;
+    try {
+      localStorage.setItem(unitStorageKey, system);
+      unitStorageStatus('');
+    } catch (error) {
+      unitStorageStatus('Impossible de mémoriser les unités : ' + error.message);
+    }
   }
   const formatLength = (value, id) => displayLength(value, id) + ' ' + units[fieldUnits[id]].label;
   function syncSliceControls() {
@@ -454,6 +487,10 @@
       $('slice').max = displayLength(state.room.z, 'slice');
       syncSliceControls();
       showError('');
+      if (pendingLanguageSystem) {
+        const nextSystem = pendingLanguageSystem; pendingLanguageSystem = null;
+        applyUnitSystem(nextSystem);
+      }
       fillSceneList();
       if (storedEditing) queuePersistence();
       else schedule(quickSlice === true ? 0 : 100);
@@ -1159,9 +1196,11 @@
   document.querySelectorAll('input[name="unit-system"]').forEach(input => input.addEventListener('change', () => {
     if (!input.checked) return;
     if (!commit()) { updateUnits(); return; }
-    system = input.value;
-    lengthIds.forEach(id => { fieldUnits[id] = system === 'metric' ? 'mm' : 'in'; });
-    updateUnits(); fill();
+    applyUnitSystem(input.value);
+    saveUnitPreference();
+  }));
+  document.querySelectorAll('input[name="unit-system"]').forEach(input => input.addEventListener('click', () => {
+    if (input.checked && input.value === system) saveUnitPreference();
   }));
   $('box-select').addEventListener('change', () => {
     const next = Number($('box-select').value);
@@ -1240,7 +1279,16 @@
     } catch (error) { showError('Impossible d’ouvrir le projet : ' + error.message); }
     event.target.value = '';
   });
-  document.addEventListener('languagechange', () => { draw(); drawMicrophoneCurve(); });
+  document.addEventListener('languagechange', () => {
+    if (!unitPreference) {
+      const next = document.documentElement.lang === 'fr' ? 'metric' : 'imperial';
+      pendingLanguageSystem = next === system ? null : next;
+      if (pendingLanguageSystem && !commit())
+        showError($('error').textContent + ' Les unités de la langue seront appliquées après correction des champs.');
+    }
+    draw(); drawMicrophoneCurve();
+  });
+  restoreUnitPreference();
   restoreLocalProject();
   lastSavedProject = JSON.stringify(state);
   updateUnits(); fill(); schedule(); initializing = false;
