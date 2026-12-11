@@ -105,6 +105,58 @@
       return result;
     };
   }
+  function tip(boxes, index, room) {
+    const indices = members(boxes, index), reference = RoomGeometry.angle(boxes[index]);
+    checkPlacement(boxes, index, reference);
+    const radians = reference * Math.PI / 180, ux = Math.cos(radians), uy = Math.sin(radians);
+    // Compatible yaw angles make the sideways rotation a signed permutation of local axes.
+    const matrices = indices.map(i => {
+      const difference = wrap(RoomGeometry.angle(boxes[i]) - reference), turns = Math.round(difference / 90);
+      if (Math.abs(difference - turns * 90) > 1e-7)
+        throw new Error('Basculement impossible : les subs de l’array doivent avoir des angles parallèles ou perpendiculaires.');
+      const cos = [1, 0, -1, 0][((turns % 4) + 4) % 4], sin = [0, 1, 0, -1][((turns % 4) + 4) % 4];
+      return [[sin * sin, sin * cos, cos], [sin * cos, cos * cos, -sin], [-cos, sin, 0]];
+    });
+    const points = indices.flatMap(i => {
+      const b = boxes[i];
+      return RoomShape.footprint(b).flatMap(([x, y]) => [[ux * x + uy * y, b.z], [ux * x + uy * y, b.z + b.h]]);
+    });
+    const pivotU = (Math.min(...points.map(p => p[0])) + Math.max(...points.map(p => p[0]))) / 2;
+    const pivotZ = (Math.min(...points.map(p => p[1])) + Math.max(...points.map(p => p[1]))) / 2;
+    const normals = { front: [0, -1, 0], back: [0, 1, 0], left: [-1, 0, 0], right: [1, 0, 0], top: [0, 0, 1], bottom: [0, 0, -1] };
+    const result = boxes.slice();
+    indices.forEach((i, n) => {
+      const b = boxes[i], sizes = [b.w, b.d, b.h], matrix = matrices[n];
+      const transform = point => matrix.map(row => row.reduce((sum, value, axis) => sum + value * point[axis], 0));
+      const offset = matrix.map(row => row.reduce((sum, value, axis) => sum + (value < 0 ? sizes[axis] : 0), 0));
+      const dimensions = matrix.map(row => row.reduce((sum, value, axis) => sum + Math.abs(value) * sizes[axis], 0));
+      const emitters = RoomGeometry.emitters(b).map(e => {
+        const normal = transform(normals[e.face]);
+        const face = RoomGeometry.faces.find(name => normals[name].every((v, axis) => v === normal[axis]));
+        let point;
+        if (e.face === 'front' || e.face === 'back') point = [e.x, e.face === 'front' ? 0 : b.d, e.z];
+        else if (e.face === 'left' || e.face === 'right') point = [e.face === 'left' ? 0 : b.w, e.x, e.z];
+        else point = [e.x, e.z, e.face === 'top' ? b.h : 0];
+        point = transform(point).map((value, axis) => value + offset[axis]);
+        const x = face === 'left' || face === 'right' ? point[1] : point[0];
+        const z = face === 'top' || face === 'bottom' ? point[1] : point[2];
+        return { ...e, face, x, z };
+      });
+      const center = RoomGeometry.world(b, b.w / 2, b.d / 2, b.h / 2);
+      const u = ux * center[0] + uy * center[1], v = -uy * center[0] + ux * center[1];
+      const movedU = pivotU + center[2] - pivotZ, movedZ = pivotZ - (u - pivotU);
+      result[i] = { ...b, w: dimensions[0], d: dimensions[1], h: dimensions[2],
+        x: ux * movedU - uy * v - dimensions[0] / 2, y: uy * movedU + ux * v - dimensions[1] / 2,
+        z: movedZ - dimensions[2] / 2, emitters };
+    });
+    const minZ = Math.min(...indices.map(i => result[i].z));
+    if (minZ < 0) indices.forEach(i => { result[i].z -= minZ; });
+    // Preserve the rigid rotation while allowing a shared height correction for the roof.
+    const fitted = fitGroup(result, indices, room, true, true);
+    if (!fitted) throw new Error('Basculement impossible : le sub ou son array ne tient pas dans la pièce ou sous le toit.');
+    indices.forEach((i, n) => { result[i] = fitted[n]; });
+    return result;
+  }
   function duplicate(boxes, index, room) {
     if (boxes.length >= maxBoxes) throw new Error('Le projet est limité à 16 subs.');
     const original = boxes[index], angle = RoomGeometry.angle(original) * Math.PI / 180;
@@ -154,8 +206,8 @@
       return [(q[1] - p[1]) / length, (p[0] - q[0]) / length];
     });
   }
-  function fitGroup(boxes, indices, room, nearest = false) {
-    const group = indices.map(i => boxes[i]), floor = nearest ? 0 : Math.min(...group.map(b => b.z));
+  function fitGroup(boxes, indices, room, nearest = false, adjustHeight = false) {
+    const group = indices.map(i => boxes[i]), floor = nearest && !adjustHeight ? 0 : Math.min(...group.map(b => b.z));
     const footprints = group.map(RoomShape.footprint), points = footprints.flat();
     let minX = -Math.min(...points.map(p => p[0])), maxX = room.x - Math.max(...points.map(p => p[0]));
     const minY = -Math.min(...points.map(p => p[1])), maxY = room.y - Math.max(...points.map(p => p[1]));
@@ -178,7 +230,7 @@
     function at(x, y) {
       if (x < minX - RoomShape.tolerance || x > maxX + RoomShape.tolerance || y < minY - RoomShape.tolerance || y > maxY + RoomShape.tolerance) return null;
       const moved = group.map(b => ({ ...b, x: b.x + x, y: b.y + y }));
-      const z = nearest ? 0 : Math.max(-floor, Math.min(0, ...moved.map(b => RoomShape.maxBase(room, b) - b.z)));
+      const z = nearest && !adjustHeight ? 0 : Math.max(-floor, Math.min(0, ...moved.map(b => RoomShape.maxBase(room, b) - b.z)));
       moved.forEach(b => { b.z += z; });
       return moved.every(b => RoomShape.containsBox(room, b)) ? moved : null;
     }
@@ -338,5 +390,5 @@
       return at(Math.min(gap, low));
     } };
   }
-  root.Assemblies = { maxBoxes, members, locked, contact, collides, transform, place, move, rotation, duplicate, attach, detach, heights, relocate, restore, stack, spacing };
+  root.Assemblies = { maxBoxes, members, locked, contact, collides, transform, place, move, rotation, tip, duplicate, attach, detach, heights, relocate, restore, stack, spacing };
 })(globalThis);

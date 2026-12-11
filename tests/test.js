@@ -387,6 +387,68 @@
     for (const face of RoomGeometry.faces) for (const p of RoomGeometry.faceCorners(b, face))
       assert(p[0] >= -1e-10 && p[0] <= s.room.x + 1e-10 && p[1] >= -1e-10 && p[1] <= s.room.y + 1e-10, 'coin hors pièce après repositionnement');
   });
+  test('basculement : transformation rigide des six faces et retour après quatre tours', () => {
+    const room = RoomShape.normalize({ x: 10, y: 10, z: 8, q: 20 }), base = rigidScene().boxes[0], angle = 37;
+    const ux = Math.cos(angle * Math.PI / 180), uy = Math.sin(angle * Math.PI / 180);
+    const roll = ([x, y, z]) => {
+      const u = ux * x + uy * y, v = -uy * x + ux * y;
+      return [ux * z - uy * v, uy * z + ux * v, -u];
+    };
+    const close = (a, b) => a.every((v, i) => near(v, b[i], 1e-9));
+    const center = b => RoomGeometry.world(b, b.w / 2, b.d / 2, b.h / 2);
+    const difference = (a, b) => a.map((v, i) => v - b[i]);
+    for (const delta of [0, 90, 180, -90]) {
+      const make = (x, y, z, yaw) => ({ ...JSON.parse(JSON.stringify(base)), w: .8, d: .6, h: 1,
+        x, y, z, angle: yaw, arrayId: 5, emitters: RoomGeometry.faces.map(face => ({ face, x: .16, z: .19, diameter: 2, sd: 10 })) });
+      const boxes = [make(4, 4, 3, angle), make(5, 4, 3.5, ((angle + delta + 180) % 360 + 360) % 360 - 180)];
+      const original = JSON.stringify(boxes), tipped = Assemblies.tip(boxes, 0, room);
+      Acoustics.validate({ version: 2, room, frequency: 50, slice: 1.2, boxes: tipped });
+      assert(JSON.stringify(boxes) === original, 'basculement modifiant les originaux');
+      assert(close(difference(center(tipped[1]), center(tipped[0])), roll(difference(center(boxes[1]), center(boxes[0])))), 'géométrie de l’array déformée à ' + delta + '°');
+      for (let i = 0; i < boxes.length; i++) {
+        const before = boxes[i], after = tipped[i];
+        assert(after.arrayId === 5 && JSON.stringify(after.driver) === JSON.stringify(before.driver), 'réponse ou array perdu');
+        before.emitters.forEach((e, j) => {
+          const next = after.emitters[j], oldPoint = RoomGeometry.facePoint(before, e.face, e.x, e.z), newPoint = RoomGeometry.facePoint(after, next.face, next.x, next.z);
+          assert(close(difference(newPoint, center(after)), roll(difference(oldPoint, center(before))))
+            && close(RoomGeometry.faceNormal(after, next.face), roll(RoomGeometry.faceNormal(before, e.face)))
+            && next.diameter === e.diameter && next.sd === e.sd, 'haut-parleur déplacé ou face incorrecte : ' + delta + '° ' + e.face);
+        });
+      }
+      let turned = tipped;
+      for (let n = 0; n < 3; n++) turned = Assemblies.tip(turned, 0, room);
+      boxes.forEach((b, i) => {
+        for (const key of ['w', 'd', 'h', 'x', 'y', 'z', 'angle']) assert(near(turned[i][key], b[key], 1e-8), 'retour incomplet : ' + key);
+        b.emitters.forEach((e, j) => {
+          const next = turned[i].emitters[j];
+          assert(next.face === e.face && near(next.x, e.x, 1e-9) && near(next.z, e.z, 1e-9), 'haut-parleur non restauré');
+        });
+      });
+    }
+  });
+  test('basculement : ajustement aux limites et refus sans mutation', () => {
+    const room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
+    const b = { ...rigidScene().boxes[0], w: .8, d: .5, h: 1.2, x: 0, y: 0, z: 0, angle: 0,
+      emitters: [{ face: 'front', x: .25, z: .25, diameter: 2 }] };
+    const wall = Assemblies.tip([b], 0, room)[0];
+    assert(RoomShape.containsBox(room, wall) && near(wall.x, 0, 1e-9) && near(wall.z, .2, 1e-9), 'ajustement au mur ou conservation de hauteur incorrects');
+    const floor = Assemblies.tip([{ ...b, h: .5 }], 0, room)[0];
+    assert(RoomShape.containsBox(room, floor) && near(floor.z, 0, 1e-9), 'ajustement au sol absent');
+    const elevated = { ...b, w: 1.2, h: .8, x: 1, y: 1, z: 1.8 };
+    const ceiling = Assemblies.tip([elevated], 0, room)[0];
+    assert(RoomShape.containsBox(room, ceiling) && near(ceiling.z + ceiling.h, room.z, 1e-8), 'ajustement au plafond absent');
+    const roof = RoomShape.normalize({ ...room, roof: 'gable', eaveZ: 1.5 });
+    const pitched = Assemblies.tip([{ ...b, w: 1.2, h: .8, x: 0, y: .5, z: .6 }], 0, roof)[0];
+    assert(RoomShape.containsBox(roof, pitched), 'ajustement au toit incliné absent');
+    const reject = (boxes, targetRoom, message) => {
+      const before = JSON.stringify(boxes); let error;
+      try { Assemblies.tip(boxes, 0, targetRoom); } catch (caught) { error = caught; }
+      assert(error && message.test(error.message) && JSON.stringify(boxes) === before, 'échec non explicite ou modification partielle');
+    };
+    reject([{ ...b, locked: true }], room, /verrouillé/);
+    reject([{ ...b, arrayId: 3 }, { ...b, x: 1, angle: 23, arrayId: 3 }], room, /parallèles ou perpendiculaires/);
+    reject([{ ...b, w: 2.8, h: .5 }], room, /ne tient pas/);
+  });
   test('surfaces émissives : six faces, aire, rotation et sources multiples', () => {
     const s = scene(), b = s.boxes[0]; b.y = .6;
     b.emitters = [{ face: 'front', x: .25, z: .25, diameter: 12 }];
@@ -2389,6 +2451,40 @@
           assert(JSON.stringify(roundtrip) === JSON.stringify(grouped), 'array ou géométrie non sauvegardé fidèlement');
         });
       }
+      await testAsync('basculement : commande, haut-parleur, array et JSON', async () => {
+        const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), base = rigidScene().boxes[0];
+        configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
+        configured.microphone.enabled = false;
+        const b = { ...JSON.parse(JSON.stringify(base)), w: .8, d: .6, h: .5, x: .6, y: .6, z: 0, angle: 0,
+          emitters: [{ face: 'front', x: .18, z: .27, diameter: 2, sd: 10 }] };
+        delete b.arrayId; configured.boxes = [b];
+        try {
+          changeUnit('mm'); await upload(JSON.stringify(configured));
+          assert(!el('tip-sub').disabled && !el('sub-placement').hidden, 'commande de basculement absente');
+          win.I18n.setLanguage('en'); assert(el('tip-sub').textContent === 'Tip by 90°', 'commande non traduite');
+          win.I18n.setLanguage('fr'); el('tip-sub').click();
+          let result = await savedProject(), tipped = result.boxes[0];
+          assert(near(tipped.w, .5, 1e-9) && near(tipped.h, .8, 1e-9)
+            && tipped.emitters[0].face === 'front' && near(tipped.emitters[0].x, .27, 1e-9)
+            && near(tipped.emitters[0].z, .62, 1e-9) && tipped.emitters[0].sd === 10,
+          'dimensions ou haut-parleur non basculés');
+          const icon = el('sub-list').querySelector('canvas').toDataURL();
+          await upload(JSON.stringify(result));
+          assert(JSON.stringify((await savedProject()).boxes[0]) === JSON.stringify(tipped)
+            && el('sub-list').querySelector('canvas').toDataURL() === icon, 'basculement perdu à l’import JSON');
+          configured.boxes = [{ ...JSON.parse(JSON.stringify(b)), arrayId: 7 }, { ...JSON.parse(JSON.stringify(b)), z: .5, arrayId: 7 }];
+          await upload(JSON.stringify(configured)); el('tip-sub').click();
+          result = await savedProject();
+          assert(result.boxes.every(box => box.arrayId === 7 && near(box.w, .5, 1e-9) && near(box.h, .8, 1e-9))
+            && Assemblies.contact(result.boxes[0], result.boxes[1]) && el('sub-list').children.length === 1,
+          'array séparé ou non basculé rigidement');
+          configured.boxes[1].angle = 45; configured.boxes[1].x = 2; configured.boxes[1].z = 0;
+          await upload(JSON.stringify(configured));
+          const before = JSON.stringify(await savedProject()); el('tip-sub').click();
+          assert(!el('error').hidden && /parallèles ou perpendiculaires/.test(el('error').textContent)
+            && JSON.stringify(await savedProject()) === before, 'angles incompatibles acceptés ou projet modifié');
+        } finally { win.I18n.setLanguage('fr'); await upload(JSON.stringify(backup)); }
+      });
       await testAsync('liste : arrays regroupés, dessins et édition individuelle', async () => {
         const backup = await savedProject(), configured = JSON.parse(JSON.stringify(backup)), base = rigidScene().boxes[0];
         configured.room = RoomShape.normalize({ x: 4, y: 4, z: 2.6, q: 20 });
@@ -2652,6 +2748,17 @@
           assert(!el('error').hidden && /Entreposage/.test(el('error').textContent)
             && el('sub-list').children.length === 1 && el('storage-list').children.length === 1, 'projet invalide remplaçant la réserve');
         } finally { await upload(JSON.stringify(backup)); }
+      });
+      await testAsync('basculement : recalcul acoustique avec le solveur réel', async () => {
+        const s = rigidScene(), b = s.boxes[0], point = { x: 2.4, y: 1.8, z: 1 };
+        Object.assign(b, { w: .8, d: .6, h: 1, x: .6, y: .6, z: .4, angle: 0 });
+        b.emitters = [{ face: 'front', x: .2, z: .3, diameter: 2, sd: 10 }];
+        const before = await Acoustics.pressure(s, point);
+        const turned = { ...s, boxes: Assemblies.tip(s.boxes, 0, s.room) };
+        const after = await Acoustics.pressure(turned, point);
+        assert([before.re, before.im, after.re, after.im].every(Number.isFinite)
+          && Math.hypot(after.re - before.re, after.im - before.im) > 1e-8,
+        'le champ acoustique ne reflète pas le basculement');
       });
       await testAsync('micro : balayage 15–200 Hz, référence unique et annulation', async () => {
         const s = rigidScene(), point = { x: .6, y: .8, z: .7 };

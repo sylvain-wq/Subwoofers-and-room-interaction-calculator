@@ -1111,6 +1111,16 @@
       showError(''); fill(); schedule();
     } catch (error) { showError(error.message); }
   });
+  $('tip-sub').addEventListener('click', () => {
+    if (!sceneSelected || !commit()) return;
+    try {
+      const placed = Assemblies.tip(state.boxes, selected, state.room);
+      Acoustics.validate({ ...state, boxes: placed }, formatLength);
+      state.boxes = placed; drag = null; pendingSubClick = null; spacingArray = null;
+      rotationPlacement = null;
+      showError(''); fill(); schedule();
+    } catch (error) { showError(error.message); }
+  });
   $('sub-height').addEventListener('input', () => {
     if (!sceneSelected || Assemblies.locked(state.boxes, selected)) return;
     const height = $('sub-height').valueAsNumber;
