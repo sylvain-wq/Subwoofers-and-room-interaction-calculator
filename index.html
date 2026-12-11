@@ -145,14 +145,14 @@
         </div>
         <label>Surface émissive Sd (cm², facultatif)<input id="emitter-sd" type="number" min="0" step="any" placeholder="Automatique"></label>
         <small>Sd vide : surface calculée avec le diamètre nominal. Sd renseigné : surface acoustique réelle et diamètre émissif équivalent. L’encombrement et le dessin utilisent toujours le diamètre nominal.</small>
+        <label>Gain global du sub (dB)<input id="driver-gain" type="number" min="-40" max="20" step="0.5"></label>
+        <small>Gain indépendant pour ce sub : −18 à +18 dB et au-delà, de −40 à +20 dB. L’aperçu de la réponse exclut ce gain.</small>
         <label>Réponse<input id="driver-preset" type="text" value="Base plate (0 dB)" disabled></label>
         <div class="response-overview">
           <button type="button" id="edit-response">Éditer la courbe de réponse / importer CSV</button>
           <canvas id="response-preview" width="320" height="130" role="img" aria-label="Aperçu de la réponse du sub : base et PEQ actifs, hors gain global"></canvas>
         </div>
         <small id="response-summary"></small>
-        <label>Gain global du sub (dB)<input id="driver-gain" type="number" min="-40" max="20" step="0.5"></label>
-        <small>Gain indépendant pour ce sub : −18 à +18 dB et au-delà, de −40 à +20 dB. L’aperçu de la réponse exclut ce gain.</small>
         <div class="fields two">
           <label>Fréquence Fc (Hz)<input id="driver-fc" type="number" min="10" max="150" step="1"></label>
           <label>Facteur Qtc<input id="driver-q" type="number" min="0.3" max="2" step="0.05"></label>

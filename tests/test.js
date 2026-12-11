@@ -1822,8 +1822,8 @@
         try {
           await upload(JSON.stringify(configured));
           el('sub-list').children[0].querySelector('[data-edit-sub]').click();
-          assert(el('response-summary').compareDocumentPosition(el('driver-gain')) & win.Node.DOCUMENT_POSITION_FOLLOWING,
-            'réglage de gain avant la zone de réponse');
+          assert(el('driver-gain').parentElement.nextElementSibling.nextElementSibling === el('driver-preset').parentElement,
+            'réglage de gain absent juste au-dessus de la réponse');
           input('driver-gain', -18); el('sub-apply').click();
           el('sub-list').children[1].querySelector('[data-edit-sub]').click();
           input('driver-gain', 18); el('sub-apply').click();
