@@ -92,7 +92,7 @@ small { display: block; font-size: .78rem; }
 .sub-height-control { grid-column: 3; grid-row: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 6px 2px; border: 1px solid var(--accent); border-radius: 5px; background: #1b2515; }
 .sub-height-control label { text-align: center; font-size: .65rem; margin: 0; overflow-wrap: anywhere; }
 .sub-height-control output { display: block; }
-#sub-height { writing-mode: vertical-lr; direction: rtl; flex: 1; min-height: 80px; max-height: 320px; width: 22px; accent-color: var(--accent); }
+#sub-height, #slice-slider, #vertical-slice { writing-mode: vertical-lr; direction: rtl; flex: 1; min-height: 80px; max-height: 320px; width: 22px; accent-color: var(--accent); }
 .camera-overlay { position: absolute; right: 8px; bottom: 8px; max-width: calc(100% - 16px); padding: 5px; background: #111312eb; border: 1px solid var(--border); border-radius: 5px; }
 .camera-overlay .placement-tools { flex-direction: row; gap: 8px; margin: 0 0 4px; padding: 0; border: 0; }
 .camera-overlay .placement-tools legend { font-size: .65rem; }
@@ -166,7 +166,6 @@ small { display: block; font-size: .78rem; }
 .heatmap-mode input { accent-color: var(--accent); }
 #heatmap-reverse[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #253022; }
 #heatmap-floor { display: block; writing-mode: vertical-lr; direction: rtl; width: 24px; height: 140px; margin: 4px auto 0; }
-#slice-slider, #vertical-slice { display: block; width: 100%; }
 .heatmap-scale { margin: 14px 0; font-size: .78rem; color: var(--text); }
 .heatmap-scale-controls { display: grid; grid-template-columns: 65px minmax(0, 1fr); gap: 8px; align-items: end; }
 .heatmap-scale-controls label { min-width: 0; font-size: .72rem; text-align: center; }
@@ -215,7 +214,7 @@ dialog::backdrop { background: #000b; }
   .viewer-stage > .canvas-wrap { grid-column: 1; grid-row: 2; min-height: 200px; }
   .sub-height-control { grid-column: 1; grid-row: 3; flex-direction: row; margin-top: 6px; padding: 5px; }
   .sub-height-control label { min-width: 90px; }
-  #sub-height { writing-mode: horizontal-tb; direction: ltr; min-height: 0; width: 100%; }
+  #sub-height, #slice-slider, #vertical-slice { writing-mode: horizontal-tb; direction: ltr; min-height: 0; width: 100%; }
   .viewer-stage > .mic-response { grid-column: 1; grid-row: 4; }
   .sub-placement .buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .view-cube { transform: scale(.7); transform-origin: top right; top: 6px; right: 6px; }

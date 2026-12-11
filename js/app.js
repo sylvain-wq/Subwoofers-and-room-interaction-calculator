@@ -354,7 +354,7 @@
     $('mic-height-value').textContent = formatLength(m.z, 'mic-z');
     const b = state.boxes[selected], locked = !b || Assemblies.locked(state.boxes, selected), heights = b ? Assemblies.heights(state.boxes, selected, state.room) : null;
     $('sub-placement').hidden = !sceneSelected || locked;
-    $('sub-height-control').hidden = !sceneSelected || locked;
+    $('sub-height-control').hidden = heatmapMode() !== 'volume' || !sceneSelected || locked;
     $('sub-movement-tools').disabled = !sceneSelected || locked;
     $('sub-lock-actions').hidden = !sceneSelected || !lockChoices;
     $('sub-lock-title').textContent = b ? 'S' + (selected + 1) + (b.arrayId ? ' · Array A' + b.arrayId : '') : '';
@@ -718,6 +718,7 @@
   function draw() {
     const r = state.room, p = projection(), pt = (x, y, z) => p.point(x, y, z);
     const colorFloor = $('heatmap-floor').valueAsNumber, reversed = $('heatmap-reverse').getAttribute('aria-pressed') === 'true';
+    const opacity = $('volume-opacity').valueAsNumber / 100;
     $('cube-faces').style.transform = 'rotateX(' + -elevation * 180 / Math.PI + 'deg) rotateY(' + yaw * 180 / Math.PI + 'deg)';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.lineWidth = 1;
@@ -726,6 +727,7 @@
     const xEdges = map && (map.xEdges || Array.from({ length: map.nx + 1 }, (_, i) => i * r.x / map.nx));
     const yEdges = map && (map.yEdges || Array.from({ length: (map.orientation === 'vertical' ? map.nx : map.ny) + 1 }, (_, i) => i * r.y / (map.orientation === 'vertical' ? map.nx : map.ny)));
     const zEdges = map && (map.zEdges || Array.from({ length: (map.orientation === 'vertical' ? map.ny : map.nz) + 1 }, (_, i) => i * r.z / (map.orientation === 'vertical' ? map.ny : map.nz)));
+    ctx.globalAlpha = opacity;
     if (map && map.orientation === 'vertical') {
       const x = map.position, intervals = RoomShape.verticalIntervals(r, x), ceiling = RoomShape.ceiling(r, x);
       for (let k = 0; k < map.ny; k++) for (let j = 0; j < map.nx; j++) {
@@ -747,8 +749,8 @@
           polygon(patch.map(([x, y]) => pt(x, y, map.heights[0])), shade, shade);
       }
     }
+    ctx.globalAlpha = 1;
     if (map && map.nz > 1) {
-      const opacity = $('volume-opacity').valueAsNumber / 100;
       for (let k = 0; k < map.nz; k++) for (let j = 0; j < map.ny; j++) for (let i = 0; i < map.nx; i++) {
         const value = map.values[(k * map.ny + j) * map.nx + i]; if (value === null) continue;
         const x = xEdges[i], y = yEdges[j], z = zEdges[k], X = xEdges[i + 1], Y = yEdges[j + 1], Z = zEdges[k + 1];
@@ -1096,7 +1098,8 @@
   $('heatmap-mode').addEventListener('change', () => {
     const mode = heatmapMode(), volume = mode === 'volume';
     $('slice-control').hidden = mode !== 'slice'; $('slice-slider-control').hidden = mode !== 'slice';
-    $('vertical-slice-control').hidden = mode !== 'vertical'; $('opacity-control').hidden = !volume;
+    $('vertical-slice-control').hidden = mode !== 'vertical';
+    updatePlacement();
     $('heatmap-help').textContent = volume
       ? "Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition."
       : mode === 'vertical' ? 'Coupe verticale avant-arrière à la position X choisie. Les niveaux sont relatifs au maximum de ce plan, et non au maximum du volume 3D.'

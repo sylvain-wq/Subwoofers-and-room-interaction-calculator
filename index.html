@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Positionnement de caissons de grave en pièce</title>
-  <link rel="stylesheet" href="css/style.css?v=vertical-map-limit-v1">
+  <link rel="stylesheet" href="css/style.css?v=slice-rail-v1">
 </head>
 <body>
   <header class="header">
@@ -196,9 +196,7 @@
           <label><input type="radio" name="heatmap-mode" value="slice"> Coupe horizontale</label>
           <label><input type="radio" name="heatmap-mode" value="vertical"> Coupe verticale</label>
         </fieldset>
-        <label id="opacity-control" for="volume-opacity">Opacité du volume <output id="volume-opacity-value" for="volume-opacity">8 %</output><input id="volume-opacity" type="range" min="2" max="25" value="8" step="1"></label>
-        <label id="slice-slider-control" for="slice-slider" hidden>Déplacer la coupe en hauteur <output id="slice-slider-value" for="slice-slider"></output><input id="slice-slider" type="range" min="0" step="any"></label>
-        <label id="vertical-slice-control" for="vertical-slice" hidden>Déplacer la coupe de gauche à droite <output id="vertical-slice-value" for="vertical-slice"></output><input id="vertical-slice" type="range" min="0" step="any"></label>
+        <label id="opacity-control" for="volume-opacity">Opacité de la carte <output id="volume-opacity-value" for="volume-opacity">8 %</output><input id="volume-opacity" type="range" min="2" max="25" value="8" step="1"></label>
       </div>
       <div class="viewer-stage">
         <div class="viewer-tools">
@@ -241,6 +239,14 @@
         <div id="sub-height-control" class="sub-height-control" hidden>
           <label for="sub-height">Hauteur du fond : <output id="sub-height-value" for="sub-height"></output></label>
           <input id="sub-height" type="range" min="0" step="0.001" value="0">
+        </div>
+        <div id="slice-slider-control" class="sub-height-control" hidden>
+          <label for="slice-slider">Déplacer la coupe en hauteur <output id="slice-slider-value" for="slice-slider"></output></label>
+          <input id="slice-slider" type="range" min="0" step="any">
+        </div>
+        <div id="vertical-slice-control" class="sub-height-control" hidden>
+          <label for="vertical-slice">Déplacer la coupe de gauche à droite <output id="vertical-slice-value" for="vertical-slice"></output></label>
+          <input id="vertical-slice" type="range" min="0" step="any">
         </div>
         <div class="canvas-wrap">
           <canvas id="scene" width="1000" height="700" tabindex="0" aria-label="Vue 3D de la pièce et carte sonore"></canvas>
@@ -300,6 +306,7 @@
       <p class="canvas-help">Chaque nouveau sub ou copie part du sol. Déplacer un sub horizontalement remet sa hauteur au sol, sauf s'il est placé sur un autre sub : il se centre alors dessus. Vous pouvez ensuite réajuster sa hauteur. Un array reste solidaire et son élément le plus bas revient au sol. L’espacement automatique aligne les membres selon X, Y ou Z, dans les limites de la pièce.</p>
       <div class="legend"><span><span>Creux ≤</span> <output id="heatmap-floor-legend" for="heatmap-floor">−30 dB</output></span><div class="gradient"></div><span>Maximum 0 dB</span></div>
       <p id="heatmap-help" class="canvas-help">Le champ est calculé dans tout le volume. Les cellules semi-transparentes se superposent à l'écran : utilisez la coupe pour lire les couleurs sans superposition.</p>
+      <p class="canvas-help">La transparence mélange les couleurs de la carte avec le fond ; elles peuvent donc paraître plus sombres que celles de l'échelle.</p>
       <p id="calculation-status" class="status" role="status" aria-live="polite"></p>
       <details>
         <summary>Hypothèses et limites du modèle</summary>
@@ -428,7 +435,7 @@
       <div id="mouse-joke" class="mouse-joke" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
-  <script src="js/i18n.js?v=map-controls-v1"></script>
+  <script src="js/i18n.js?v=slice-rail-v1"></script>
   <script src="js/geometry.js?v=driver-sd-v1"></script>
   <script src="js/room-shapes.js?v=movable-slices-v1"></script>
   <script src="js/assemblies.js?v=sub-storage-v1"></script>
@@ -437,7 +444,7 @@
   <script src="js/acoustics.js?v=crossover-v1"></script>
   <script src="js/editors.js?v=stored-edit-v1"></script>
   <script src="js/response-editor.js?v=crossover-v1"></script>
-  <script src="js/app.js?v=map-controls-v1"></script>
+  <script src="js/app.js?v=slice-rail-v1"></script>
   <script src="js/mouse.js?v=local-persistence-v1"></script>
   <script src="js/ambient.js"></script>
 </body>

@@ -1743,13 +1743,38 @@
         input('volume-opacity', 15);
         assert(el('volume-opacity-value').textContent === '15 %' && el('error').hidden, 'opacité non réglable');
       });
+      change('box-select', 0);
+      assert(!el('sub-height-control').hidden, 'hauteur du sub sélectionné non disponible');
       heatmapMode('slice');
       await new Promise(resolve => setTimeout(resolve, 200));
       test('interface : coupe horizontale disponible séparément', () => {
         assert(!el('slice-control').hidden && !el('slice-slider-control').hidden && el('vertical-slice-control').hidden
-          && el('opacity-control').hidden && /coupe horizontale/.test(el('calculation-status').textContent), 'coupe non accessible');
+          && !el('opacity-control').hidden && el('sub-height-control').hidden && !el('sub-placement').hidden
+          && /coupe horizontale/.test(el('calculation-status').textContent), 'coupe non accessible ou sélection perdue');
       });
       await testAsync('interface : déplacer les deux plans sans ligne supplémentaire', async () => {
+        const previousWidth = frame.width;
+        try {
+          for (const width of [1200, 390]) {
+            frame.width = width;
+            const rail = el('slice-slider-control').getBoundingClientRect(), view = doc.querySelector('.canvas-wrap').getBoundingClientRect();
+            const slider = el('slice-slider').getBoundingClientRect();
+            assert((width > 560 ? rail.left >= view.right && slider.height > slider.width : rail.top >= view.bottom && slider.width > slider.height)
+              && rail.right <= win.innerWidth, 'curseur de coupe mal placé à ' + width + ' px');
+          }
+        } finally { frame.width = previousWidth; }
+        const originalCalculate = win.Acoustics.calculate, originalVerticalCalculate = win.Acoustics.calculateVertical;
+        let recalculated = false;
+        try {
+          win.Acoustics.calculate = (...args) => { recalculated = true; return originalCalculate(...args); };
+          win.Acoustics.calculateVertical = (...args) => { recalculated = true; return originalVerticalCalculate(...args); };
+          const before = el('scene').toDataURL(), ctx = el('scene').getContext('2d'), fill = ctx.fill, alphas = [];
+          try {
+            ctx.fill = function (...args) { alphas.push(this.globalAlpha); return fill.apply(this, args); };
+            input('volume-opacity', 25);
+          } finally { ctx.fill = fill; }
+          assert(alphas.includes(.25) && el('scene').toDataURL() !== before && !recalculated, 'opacité sans effet sur la coupe horizontale ou recalculée');
+        } finally { win.Acoustics.calculate = originalCalculate; win.Acoustics.calculateVertical = originalVerticalCalculate; }
         const oldHeight = Number(el('slice-slider').value);
         input('slice-slider', el('slice-slider').max);
         assert(near(Number(el('slice-slider').value), Number(el('slice-slider').max), 1e-8), 'plafond non accessible');
@@ -1757,7 +1782,14 @@
         assert(near(Number(el('slice-slider').value), .6, 1e-8) && /coupe horizontale/.test(el('calculation-status').textContent), 'hauteur non appliquée');
         heatmapMode('vertical'); await new Promise(resolve => setTimeout(resolve, 200));
         assert(el('slice-control').hidden && el('slice-slider-control').hidden && !el('vertical-slice-control').hidden
-          && el('opacity-control').hidden && /coupe verticale/.test(el('calculation-status').textContent), 'coupe verticale non accessible');
+          && !el('opacity-control').hidden && el('sub-height-control').hidden && !el('sub-placement').hidden
+          && /coupe verticale/.test(el('calculation-status').textContent), 'coupe verticale non accessible ou sélection perdue');
+        const opaque = el('scene').toDataURL(), ctx = el('scene').getContext('2d'), fill = ctx.fill, alphas = [];
+        try {
+          ctx.fill = function (...args) { alphas.push(this.globalAlpha); return fill.apply(this, args); };
+          input('volume-opacity', 2);
+        } finally { ctx.fill = fill; }
+        assert(alphas.includes(.02) && el('scene').toDataURL() !== opaque, 'opacité sans effet sur la coupe verticale');
         const originalVertical = win.Acoustics.calculateVertical, positions = [];
         try {
           win.Acoustics.calculateVertical = (s, position) => {
@@ -1779,7 +1811,9 @@
       heatmapMode('volume');
       await new Promise(resolve => setTimeout(resolve, 200));
       test('interface : retour au volume complet', () => {
-        assert(el('slice-control').hidden && /20 × 16 × 12/.test(el('calculation-status').textContent), 'volume non restauré');
+        assert(el('slice-control').hidden && !el('sub-height-control').hidden && el('slice-slider-control').hidden
+          && el('vertical-slice-control').hidden && /20 × 16 × 12/.test(el('calculation-status').textContent), 'volume ou hauteur du sub non restauré');
+        input('volume-opacity', 15);
       });
       await testAsync('carte : plage réglable, légende et recoloration sans recalcul', async () => {
         const originalSlice = win.Acoustics.calculate, originalVolume = win.Acoustics.calculateVolume;
