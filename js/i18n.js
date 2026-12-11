@@ -2,6 +2,8 @@
   'use strict';
   let language = 'fr';
   const english = {
+    "Volume 3D": "3D volume",
+    "Coupe verticale": "Vertical slice",
     "Type de crossover": "Crossover type",
     "crossover actif": "crossover active",
     "Désactivé": "Off",

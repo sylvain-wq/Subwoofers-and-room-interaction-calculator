@@ -2,6 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const band = Acoustics.frequencyRange;
+  const heatmapMode = () => document.querySelector('input[name="heatmap-mode"]:checked').value;
   const canvas = $('scene'), ctx = canvas.getContext('2d');
   const subIcon = '<svg class="object-icon" viewBox="0 0 90 100" aria-hidden="true"><path d="M12 15 62 6l17 12v68L27 97 12 83Z" fill="#282d29" stroke="#788573" stroke-width="2"/><path d="m12 15 15 13 52-10-17-12Z" fill="#69735f"/><path d="M27 28 79 18v68L27 97Z" fill="#444d3f"/><ellipse cx="53" cy="58" rx="20" ry="25" fill="#101613" stroke="#8a9681" stroke-width="3"/><ellipse cx="53" cy="58" rx="14" ry="18" fill="#303a30" stroke="#596650" stroke-width="2"/><ellipse cx="53" cy="58" rx="7" ry="9" fill="#111a13"/><path d="m33 87 12-2m22-5 7-1" stroke="#a5cf2d" stroke-width="2"/></svg>';
   const defaultBox = () => ({ w: .5, d: .5, h: .5, x: .3, y: .2, z: 0, angle: 0,
@@ -473,7 +474,7 @@
     if (!state.boxes.length) return;
     timer = setTimeout(async () => {
       try {
-        const mode = $('heatmap-mode').value, volume = mode === 'volume';
+        const mode = heatmapMode(), volume = mode === 'volume';
         const snapshot = clone(state), cancelled = () => calculation !== request;
         const result = await (volume ? Acoustics.calculateVolume(snapshot, cancelled)
           : mode === 'vertical' ? Acoustics.calculateVertical(snapshot, verticalSlice, cancelled) : Acoustics.calculate(snapshot, cancelled));
@@ -1093,7 +1094,7 @@
     input.addEventListener('change', () => { drag = null; draw(); canvas.focus({ preventScroll: true }); });
   });
   $('heatmap-mode').addEventListener('change', () => {
-    const mode = $('heatmap-mode').value, volume = mode === 'volume';
+    const mode = heatmapMode(), volume = mode === 'volume';
     $('slice-control').hidden = mode !== 'slice'; $('slice-slider-control').hidden = mode !== 'slice';
     $('vertical-slice-control').hidden = mode !== 'vertical'; $('opacity-control').hidden = !volume;
     $('heatmap-help').textContent = volume

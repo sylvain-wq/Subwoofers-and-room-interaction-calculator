@@ -736,6 +736,10 @@
     const changeUnit = value => { const radio = doc.querySelector('input[name="unit-system"][value="' + (value === 'mm' ? 'metric' : 'imperial') + '"]'); radio.checked = true; radio.dispatchEvent(new win.Event('change', { bubbles: true })); };
     const fieldUnit = (id, value) => { el(id + '-unit').value = value; el(id + '-unit').dispatchEvent(new win.Event('change', { bubbles: true })); };
     const change = (id, value) => { el(id).value = value; el(id).dispatchEvent(new win.Event('change', { bubbles: true })); };
+    const heatmapMode = value => {
+      const radio = doc.querySelector('input[name="heatmap-mode"][value="' + value + '"]');
+      radio.checked = true; radio.dispatchEvent(new win.Event('change', { bubbles: true }));
+    };
     const key = (name, options = {}, target = el('scene')) => {
       const event = new win.KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...options });
       target.dispatchEvent(event); return event;
@@ -796,10 +800,30 @@
       assert(!el('sub-dialog').open && el('sub-list').children.length === 1, 'suppression non appliquée');
     });
     test('interface : volume 3D affiché par défaut', () => {
-      assert(el('heatmap-mode').value === 'volume' && el('slice-control').hidden && !el('opacity-control').hidden, 'la coupe est encore le mode par défaut');
+      assert(doc.querySelector('input[name="heatmap-mode"]:checked').value === 'volume'
+        && doc.querySelectorAll('input[name="heatmap-mode"]').length === 3
+        && el('slice-control').hidden && !el('opacity-control').hidden, 'la coupe est encore le mode par défaut');
       const scene = doc.querySelector('.canvas-wrap').getBoundingClientRect(), camera = doc.querySelector('.camera-overlay').getBoundingClientRect();
       assert(camera.left >= scene.left && camera.top >= scene.top && camera.right <= scene.right && camera.bottom <= scene.bottom
         && scene.right - camera.right < 12 && scene.bottom - camera.bottom < 12, 'navigation hors du coin inférieur droit de la vue');
+    });
+    test('carte : boutons radio et réglages à droite de l’échelle', () => {
+      const previousWidth = frame.width, radios = [...doc.querySelectorAll('input[name="heatmap-mode"]')];
+      try {
+        assert(radios.map(r => r.value).join(',') === 'volume,slice,vertical'
+          && radios.every(r => r.closest('label')), 'choix de carte non accessibles');
+        for (const width of [1200, 390]) {
+          frame.width = width;
+          const ramp = doc.querySelector('.heatmap-scale-ramp').getBoundingClientRect();
+          const label = el('heatmap-floor').parentElement.getBoundingClientRect(), reverse = el('heatmap-reverse').getBoundingClientRect();
+          assert(label.left > ramp.right && reverse.top >= Math.max(ramp.bottom, label.bottom)
+            && label.right <= win.innerWidth && reverse.right <= win.innerWidth,
+          'réglages mal placés ou hors écran à ' + width + ' px');
+        }
+        win.I18n.setLanguage('en');
+        assert(radios[0].parentElement.textContent.trim() === '3D volume'
+          && radios[2].parentElement.textContent.trim() === 'Vertical slice', 'choix non traduits');
+      } finally { frame.width = previousWidth; win.I18n.setLanguage('fr'); }
     });
     test('éditeur réponse : base plate, points, PEQ et annulation de la fenêtre du sub', () => {
       const preview = el('response-preview').toDataURL();
@@ -1697,7 +1721,7 @@
     });
     test('clavier : pas de déplacement ni suppression pendant la saisie, verrouillé ou désélectionné', () => {
       const before = ['box-x', 'box-y', 'box-z', 'box-angle'].map(id => el(id).value).join(), count = el('sub-list').children.length;
-      for (const target of [el('box-x'), el('heatmap-mode'), el('sub-height')]) {
+      for (const target of [el('box-x'), doc.querySelector('input[name="heatmap-mode"]'), el('sub-height')]) {
         assert(!key('ArrowRight', {}, target).defaultPrevented && !key('Delete', {}, target).defaultPrevented, 'raccourci interceptant une saisie');
       }
       el('sub-list').querySelector('[data-edit-sub]').click();
@@ -1717,7 +1741,7 @@
         input('volume-opacity', 15);
         assert(el('volume-opacity-value').textContent === '15 %' && el('error').hidden, 'opacité non réglable');
       });
-      change('heatmap-mode', 'slice');
+      heatmapMode('slice');
       await new Promise(resolve => setTimeout(resolve, 200));
       test('interface : coupe horizontale disponible séparément', () => {
         assert(!el('slice-control').hidden && !el('slice-slider-control').hidden && el('vertical-slice-control').hidden
@@ -1729,7 +1753,7 @@
         assert(near(Number(el('slice-slider').value), Number(el('slice-slider').max), 1e-8), 'plafond non accessible');
         input('slice-slider', .6); await new Promise(resolve => setTimeout(resolve, 200));
         assert(near(Number(el('slice-slider').value), .6, 1e-8) && /coupe horizontale/.test(el('calculation-status').textContent), 'hauteur non appliquée');
-        change('heatmap-mode', 'vertical'); await new Promise(resolve => setTimeout(resolve, 200));
+        heatmapMode('vertical'); await new Promise(resolve => setTimeout(resolve, 200));
         assert(el('slice-control').hidden && el('slice-slider-control').hidden && !el('vertical-slice-control').hidden
           && el('opacity-control').hidden && /coupe verticale/.test(el('calculation-status').textContent), 'coupe verticale non accessible');
         const originalVertical = win.Acoustics.calculateVertical, positions = [];
@@ -1747,10 +1771,10 @@
         input('vertical-slice', .7); await new Promise(resolve => setTimeout(resolve, 200));
         assert(near(Number(el('vertical-slice').value), .7, 1e-8) && el('scene').toDataURL() !== before
           && /coupe verticale/.test(el('calculation-status').textContent), 'coupe verticale non déplacée');
-        change('heatmap-mode', 'slice'); input('slice-slider', oldHeight);
+        heatmapMode('slice'); input('slice-slider', oldHeight);
         await new Promise(resolve => setTimeout(resolve, 200));
       });
-      change('heatmap-mode', 'volume');
+      heatmapMode('volume');
       await new Promise(resolve => setTimeout(resolve, 200));
       test('interface : retour au volume complet', () => {
         assert(el('slice-control').hidden && /20 × 16 × 12/.test(el('calculation-status').textContent), 'volume non restauré');
@@ -1786,7 +1810,7 @@
           assert(el('heatmap-floor').value === '-30' && el('heatmap-floor-legend').textContent === '−30 dB', 'plage par défaut modifiée');
           assert(el('heatmap-reverse').getAttribute('aria-pressed') === 'false', 'couleurs inversées par défaut');
           for (const mode of ['slice', 'volume']) {
-            change('heatmap-mode', mode);
+            heatmapMode(mode);
             await new Promise(resolve => setTimeout(resolve, 200));
             const before = calls;
             colors = []; input('heatmap-floor', -60);
@@ -1830,7 +1854,7 @@
           if (el('heatmap-reverse').getAttribute('aria-pressed') === 'true') el('heatmap-reverse').click();
           ctx.fill = originalFill;
           win.Acoustics.calculate = originalSlice; win.Acoustics.calculateVolume = originalVolume;
-          input('heatmap-floor', -30); change('heatmap-mode', 'volume');
+          input('heatmap-floor', -30); heatmapMode('volume');
         }
       });
       async function savedProject() {
