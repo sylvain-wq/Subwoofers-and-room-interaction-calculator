@@ -12,7 +12,7 @@ Keep an eye on the edges of the screen. A little patience might be rewarded.
 
 Music is available on [Audio Atrium](https://www.audioatrium.com/). Open the calculator from the site in its separate tab to keep the music playing.
 
-The enlarged **English / Français** button is at least 156 × 48 pixels, in a centered header limited to 1400 pixels.
+The header follows the horn calculator: centered logo and title, with the **English / Français** button (at least 156 × 48 pixels) at the upper right. At widths of 1100 pixels or less, the button returns to the flow above the title to avoid overlaps.
 
 ## Support the project
 

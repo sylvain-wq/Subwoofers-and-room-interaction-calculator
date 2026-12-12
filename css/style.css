@@ -2,14 +2,14 @@
 :root { color-scheme: dark; --bg: #080909; --surface: #111312; --raised: #181b19; --border: #343a34; --text: #eeeeeb; --muted: #a7ada5; --accent: #a5cf2d; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Arial, sans-serif; }
-.header { padding: 32px 24px; text-align: center; border-bottom: 1px solid var(--border); }
+.header { position: relative; max-width: 1740px; margin: auto; padding: 70px 230px 50px; text-align: center; border-bottom: 1px solid var(--border); }
 .audioatrium-brand { display: flex; align-items: center; justify-content: center; gap: 12px; width: max-content; max-width: 100%; margin: 0 auto 28px; color: #c6ed62; text-decoration: none; text-align: left; }
 .audioatrium-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; }
 .audioatrium-wordmark { display: block; font: italic 700 clamp(30px, 5vw, 42px)/.95 'Cormorant Garamond', Georgia, serif; letter-spacing: -1.1px; text-shadow: 0 -1px #f0ffb3, 0 1px #537518, 1px 2px #3d5a11, 2px 3px #273c0b, 3px 4px #273c0b, 5px 8px 7px #000a; }
 .audioatrium-brand .audioatrium-tagline { display: block; color: #b9c9b9; font: 700 8px/1.5 Arial, sans-serif; letter-spacing: 1.1px; margin-top: 7px; }
 .audioatrium-mark { display: block; flex: none; width: 44px; height: 44px; color: #9fc839; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(1px 2px 0 #536e1d) drop-shadow(3px 5px 4px #0009); }
-.header-content { max-width: 1400px; margin: auto; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 32px; align-items: center; }
-.header-tools { align-self: start; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.header-content { max-width: 1400px; margin: auto; }
+.header-tools { position: absolute; top: 24px; right: 30px; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; z-index: 2; }
 .language-toggle { min-width: 156px; min-height: 48px; padding: 10px 20px; font-size: 1.1rem; }
 .audio-mouse { position: fixed; inset: 0; z-index: 50; overflow: hidden; pointer-events: none; }
 .mouse-actor { position: absolute; width: 24px; height: calc(56px / 3); }
@@ -27,7 +27,7 @@ body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Aria
   .audio-mouse[data-phase="fleeing"] .mouse-button { transition: none; }
   .audio-mouse[data-phase="fleeing"] .mouse-button svg { animation: none; }
 }
-h1 { font: 700 clamp(2rem, 4vw, 3.5rem)/1.12 Georgia, serif; letter-spacing: -.035em; margin: 10px auto 15px; }
+h1 { font: 700 clamp(2.2rem, 4vw, 3.8rem)/1.12 Georgia, serif; letter-spacing: -.035em; margin: 10px auto 16px; }
 .header p { margin: 8px auto; }
 .header .mouse-notice { color: var(--accent); font-size: .85rem; }
 .project-link { color: var(--accent); }
@@ -208,8 +208,9 @@ dialog::backdrop { background: #000b; }
 .dialog-actions { position: sticky; bottom: -24px; background: var(--surface); padding: 15px 0; border-top: 1px solid var(--border); margin-top: 16px; }
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr; padding: 14px; } .panel { padding: 18px; }
+  .header { padding: 24px 30px 50px; }
   .header-content { display: flex; flex-direction: column; gap: 20px; }
-  .header-tools { order: -1; align-self: center; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  .header-tools { position: static; order: -1; align-self: center; flex-direction: row; flex-wrap: wrap; justify-content: center; }
 }
 @media (max-width: 700px) { .editor-layout { grid-template-columns: 1fr; } }
 @media (max-width: 560px) {

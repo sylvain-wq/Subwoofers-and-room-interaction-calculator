@@ -2377,6 +2377,13 @@
           assert(!propagated && f.host.dataset.phase === 'fleeing', 'clavier transmis au positionnement des subs ou Échap inactif');
         } finally { f.close(); }
       });
+      test('en-tête : titre centré et bouton de langue au-dessus', () => {
+        const header = doc.querySelector('.header').getBoundingClientRect();
+        const title = doc.querySelector('h1').getBoundingClientRect();
+        const language = el('language-toggle').getBoundingClientRect();
+        assert(near((title.left + title.right) / 2, (header.left + header.right) / 2, 1), 'titre décentré par la colonne de langue');
+        assert(language.top >= header.top && language.bottom <= title.top, 'bouton de langue trop bas ou hors de l’en-tête');
+      });
       await testAsync('langue : interface et messages dynamiques sans modifier le projet ou les saisies', async () => {
         const before = await savedProject(), label = el('mic-x-unit').getAttribute('aria-label');
         const home = doc.querySelector('.audioatrium-brand');
