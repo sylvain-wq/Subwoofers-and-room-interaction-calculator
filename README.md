@@ -16,7 +16,7 @@ The enlarged **English / Français** button is at least 156 × 48 pixels. It sta
 
 ## Support the project
 
-The header's **Buy me a tea · PayPal** button opens the owner's PayPal.Me link in a new tab for an optional, one-time contribution, with no preset amount or subscription. The interface suggests **CAD**, but the amount and currency are selected on PayPal, not forced by the link. PayPal handles checkout; the application does not collect payment details, load a payment SDK, or make a payment automatically. The link and invitation follow the French/English language toggle.
+Optional contributions are available on [Audio Atrium](https://www.audioatrium.com/#soutenir).
 
 ## Repository and web publishing
 
