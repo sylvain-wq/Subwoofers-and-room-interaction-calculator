@@ -200,7 +200,7 @@
   function findHideout() {
     const exclusions = Array.from(document.querySelectorAll('.canvas-wrap, .mic-response canvas'), el => el.getBoundingClientRect());
     const choices = [];
-    document.querySelectorAll('.scene-card, .unit-toggle, .ambient-box, .sub-height-control, .viewer-tools button, .configurator button, .header-tools button').forEach(element => {
+    document.querySelectorAll('.scene-card, .unit-toggle, .sub-height-control, .viewer-tools button, .configurator button, .header-tools button').forEach(element => {
       const rect = element.getBoundingClientRect();
       const minY = Math.max(margin, rect.top + 2), maxY = Math.min(innerHeight - margin - mouseHeight, rect.bottom - mouseHeight - 2);
       if (rect.width < mouseWidth + 4 || maxY < minY) return;

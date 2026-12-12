@@ -1262,24 +1262,6 @@
           el('lock-sub').click(); assert(el('array-spacing').disabled && el('array-axis').disabled, 'espacement modifiable malgré le verrouillage');
         } finally { heatmapMode('volume'); await upload(JSON.stringify(backup)); }
       });
-      await testAsync('musique : volume indépendant, erreur explicite et traduction des commandes', async () => {
-        const before = await savedProject(), audio = el('ambient-audio'), play = audio.play, volume = audio.volume;
-        try {
-          assert(audio.preload === 'none' && audio.loop && audio.paused, 'musique chargée ou démarrée automatiquement');
-          input('ambient-volume', 37);
-          assert(near(audio.volume, .37, 1e-10) && el('ambient-volume-value').value === '37 %', 'volume sans effet sur le lecteur');
-          key('ArrowRight', {}, el('ambient-toggle')); key('Delete', {}, el('ambient-toggle'));
-          audio.play = () => Promise.reject(new Error('Test audio'));
-          el('ambient-toggle').click(); await new Promise(resolve => win.setTimeout(resolve, 0));
-          assert(!el('ambient-error').hidden && /Lecture audio impossible/.test(el('ambient-error').textContent) && el('ambient-toggle').getAttribute('aria-pressed') === 'false', 'échec de lecture masqué ou fausse lecture active');
-          win.I18n.setLanguage('en');
-          assert(el('ambient-toggle').textContent === '▶ Play' && /Audio playback failed/.test(el('ambient-error').textContent), 'commandes ou erreur non traduites');
-          assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'musique modifiant le projet');
-        } finally {
-          audio.play = play; audio.volume = volume; win.I18n.setLanguage('fr');
-          el('ambient-error').textContent = ''; el('ambient-error').hidden = true;
-        }
-      });
     }
     test('éditeur réponse : poignée PEQ, désactivation et remise à plat', () => {
       el('edit-response').click(); el('response-add-filter').click();
@@ -2397,10 +2379,14 @@
       });
       await testAsync('langue : interface et messages dynamiques sans modifier le projet ou les saisies', async () => {
         const before = await savedProject(), label = el('mic-x-unit').getAttribute('aria-label');
+        const home = doc.querySelector('.audioatrium-brand');
+        assert(home.href === 'https://www.audioatrium.com/' && home.target === '_blank'
+          && home.relList.contains('noopener') && home.relList.contains('noreferrer'), 'lien AudioAtrium absent ou remplaçant le calculateur');
         const tick = () => new Promise(resolve => setTimeout(resolve, 0));
         try {
           el('language-toggle').click();
           assert(doc.documentElement.lang === 'en' && doc.title === 'Subwoofer Placement in a Room', 'langue ou titre anglais absent');
+          assert(home.getAttribute('aria-label') === 'AudioAtrium website (opens in a new tab)', 'lien AudioAtrium non traduit');
           assert(el('edit-room').textContent === 'Edit' && el('mic-title').textContent === 'Measurement microphone' && el('view-top').textContent === 'Ceiling', 'interface partiellement traduite');
           assert(el('driver-preset').value === 'Flat baseline (0 dB)' && /Unit/.test(el('mic-x-unit').getAttribute('aria-label')), 'valeur descriptive ou accessibilité non traduite');
           assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'traduction modifiant le projet');
@@ -2413,6 +2399,7 @@
           assert(/outside allowed range/.test(el('error').textContent) && /Correct the fields/.test(el('error').textContent), 'erreur dynamique non traduite');
           el('language-toggle').click();
           assert(doc.documentElement.lang === 'fr' && el('room-dialog').open && el('room-x').value === '50', 'changement de langue perdant la saisie ou fermant la fenêtre');
+          assert(home.getAttribute('aria-label') === 'AudioAtrium, site web (nouvel onglet)', 'lien AudioAtrium non restauré en français');
           assert(/valeur hors limites/.test(el('error').textContent) && el('edit-room').textContent === 'Modifier', 'retour au français non fidèle');
           el('room-cancel').click();
           assert(JSON.stringify(await savedProject()) === JSON.stringify(before), 'aller-retour de langue modifiant le projet');

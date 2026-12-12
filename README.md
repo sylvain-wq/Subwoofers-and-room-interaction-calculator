@@ -10,11 +10,13 @@ Keep an eye on the edges of the screen. A little patience might be rewarded.
 
 ## Background music
 
-The header player offers **Emerge and Unfold**, with looping playback, Play / Pause, and volume from 0 to 100%. Music starts only on request, with no preload. The audio file is an independent local copy of the reference project's track; no link to that project's folder is required. Music does not participate in acoustic calculations or simulated measurements. Playback errors are shown in the player.
+Music is available on [Audio Atrium](https://www.audioatrium.com/). Open the calculator from the site in its separate tab to keep the music playing.
 
-The enlarged **English / Français** button is at least 156 × 48 pixels. It stays beside the player in a centered header limited to 1400 pixels, rather than at the far edge of wide screens.
+The enlarged **English / Français** button is at least 156 × 48 pixels, in a centered header limited to 1400 pixels.
 
 ## Support the project
+
+The official green AudioAtrium logo at the top opens [the website](https://www.audioatrium.com/) in a separate tab, keeping the calculator open. Its font is bundled locally with its SIL Open Font License in `css/fonts/`.
 
 Optional contributions are available on [Audio Atrium](https://www.audioatrium.com/#soutenir).
 
